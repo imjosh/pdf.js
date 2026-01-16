@@ -67,82 +67,82 @@ class Toolbar {
       { element: options.zoomOut, eventName: "zoomout" },
       { element: options.print, eventName: "print" },
       { element: options.download, eventName: "download" },
-      {
-        element: options.editorCommentButton,
-        eventName: "switchannotationeditormode",
-        eventDetails: {
-          get mode() {
-            const { classList } = options.editorCommentButton;
-            return classList.contains("toggled")
-              ? AnnotationEditorType.NONE
-              : AnnotationEditorType.POPUP;
-          },
-        },
-      },
-      {
-        element: options.editorFreeTextButton,
-        eventName: "switchannotationeditormode",
-        eventDetails: {
-          get mode() {
-            const { classList } = options.editorFreeTextButton;
-            return classList.contains("toggled")
-              ? AnnotationEditorType.NONE
-              : AnnotationEditorType.FREETEXT;
-          },
-        },
-      },
-      {
-        element: options.editorHighlightButton,
-        eventName: "switchannotationeditormode",
-        eventDetails: {
-          get mode() {
-            const { classList } = options.editorHighlightButton;
-            return classList.contains("toggled")
-              ? AnnotationEditorType.NONE
-              : AnnotationEditorType.HIGHLIGHT;
-          },
-        },
-      },
-      {
-        element: options.editorInkButton,
-        eventName: "switchannotationeditormode",
-        eventDetails: {
-          get mode() {
-            const { classList } = options.editorInkButton;
-            return classList.contains("toggled")
-              ? AnnotationEditorType.NONE
-              : AnnotationEditorType.INK;
-          },
-        },
-      },
-      {
-        element: options.editorStampButton,
-        eventName: "switchannotationeditormode",
-        eventDetails: {
-          get mode() {
-            const { classList } = options.editorStampButton;
-            return classList.contains("toggled")
-              ? AnnotationEditorType.NONE
-              : AnnotationEditorType.STAMP;
-          },
-        },
-        telemetry: {
-          type: "editing",
-          data: { action: "pdfjs.image.icon_click" },
-        },
-      },
-      {
-        element: options.editorSignatureButton,
-        eventName: "switchannotationeditormode",
-        eventDetails: {
-          get mode() {
-            const { classList } = options.editorSignatureButton;
-            return classList.contains("toggled")
-              ? AnnotationEditorType.NONE
-              : AnnotationEditorType.SIGNATURE;
-          },
-        },
-      },
+      // {
+      //   element: options.editorCommentButton,
+      //   eventName: "switchannotationeditormode",
+      //   eventDetails: {
+      //     get mode() {
+      //       const { classList } = options.editorCommentButton;
+      //       return classList.contains("toggled")
+      //         ? AnnotationEditorType.NONE
+      //         : AnnotationEditorType.POPUP;
+      //     },
+      //   },
+      // },
+      // {
+      //   element: options.editorFreeTextButton,
+      //   eventName: "switchannotationeditormode",
+      //   eventDetails: {
+      //     get mode() {
+      //       const { classList } = options.editorFreeTextButton;
+      //       return classList.contains("toggled")
+      //         ? AnnotationEditorType.NONE
+      //         : AnnotationEditorType.FREETEXT;
+      //     },
+      //   },
+      // },
+      // {
+      //   element: options.editorHighlightButton,
+      //   eventName: "switchannotationeditormode",
+      //   eventDetails: {
+      //     get mode() {
+      //       const { classList } = options.editorHighlightButton;
+      //       return classList.contains("toggled")
+      //         ? AnnotationEditorType.NONE
+      //         : AnnotationEditorType.HIGHLIGHT;
+      //     },
+      //   },
+      // },
+      // {
+      //   element: options.editorInkButton,
+      //   eventName: "switchannotationeditormode",
+      //   eventDetails: {
+      //     get mode() {
+      //       const { classList } = options.editorInkButton;
+      //       return classList.contains("toggled")
+      //         ? AnnotationEditorType.NONE
+      //         : AnnotationEditorType.INK;
+      //     },
+      //   },
+      // },
+      // {
+      //   element: options.editorStampButton,
+      //   eventName: "switchannotationeditormode",
+      //   eventDetails: {
+      //     get mode() {
+      //       const { classList } = options.editorStampButton;
+      //       return classList.contains("toggled")
+      //         ? AnnotationEditorType.NONE
+      //         : AnnotationEditorType.STAMP;
+      //     },
+      //   },
+      //   telemetry: {
+      //     type: "editing",
+      //     data: { action: "pdfjs.image.icon_click" },
+      //   },
+      // },
+      // {
+      //   element: options.editorSignatureButton,
+      //   eventName: "switchannotationeditormode",
+      //   eventDetails: {
+      //     get mode() {
+      //       const { classList } = options.editorSignatureButton;
+      //       return classList.contains("toggled")
+      //         ? AnnotationEditorType.NONE
+      //         : AnnotationEditorType.SIGNATURE;
+      //     },
+      //   },
+      // },
     ];
 
     // Bind the event listeners for click and various other actions.
@@ -195,7 +195,7 @@ class Toolbar {
     this.updateLoadingIndicatorState();
 
     // Reset the Editor buttons too, since they're document specific.
-    this.#editorModeChanged({ mode: AnnotationEditorType.DISABLE });
+    // this.#editorModeChanged({ mode: AnnotationEditorType.DISABLE });
   }
 
   #bindListeners(buttons) {
@@ -262,17 +262,17 @@ class Toolbar {
     // Suppress context menus for some controls.
     scaleSelect.oncontextmenu = noContextMenu;
 
-    eventBus._on(
-      "annotationeditormodechanged",
-      this.#editorModeChanged.bind(this)
-    );
-    eventBus._on("showannotationeditorui", ({ mode }) => {
-      switch (mode) {
-        case AnnotationEditorType.HIGHLIGHT:
-          editorHighlightButton.click();
-          break;
-      }
-    });
+    // eventBus._on(
+    //   "annotationeditormodechanged",
+    //   this.#editorModeChanged.bind(this)
+    // );
+    // eventBus._on("showannotationeditorui", ({ mode }) => {
+    //   switch (mode) {
+    //     case AnnotationEditorType.HIGHLIGHT:
+    //       editorHighlightButton.click();
+    //       break;
+    //   }
+    // });
     eventBus._on("toolbardensity", this.#updateToolbarDensity.bind(this));
 
     if (editorHighlightColorPicker) {
@@ -288,61 +288,61 @@ class Toolbar {
     }
   }
 
-  #editorModeChanged({ mode }) {
-    const {
-      editorCommentButton,
-      editorCommentParamsToolbar,
-      editorFreeTextButton,
-      editorFreeTextParamsToolbar,
-      editorHighlightButton,
-      editorHighlightParamsToolbar,
-      editorInkButton,
-      editorInkParamsToolbar,
-      editorStampButton,
-      editorStampParamsToolbar,
-      editorSignatureButton,
-      editorSignatureParamsToolbar,
-    } = this.#opts;
+  // #editorModeChanged({ mode }) {
+  //   const {
+  //     editorCommentButton,
+  //     editorCommentParamsToolbar,
+  //     editorFreeTextButton,
+  //     editorFreeTextParamsToolbar,
+  //     editorHighlightButton,
+  //     editorHighlightParamsToolbar,
+  //     editorInkButton,
+  //     editorInkParamsToolbar,
+  //     editorStampButton,
+  //     editorStampParamsToolbar,
+  //     editorSignatureButton,
+  //     editorSignatureParamsToolbar,
+  //   } = this.#opts;
 
-    toggleExpandedBtn(
-      editorCommentButton,
-      mode === AnnotationEditorType.POPUP,
-      editorCommentParamsToolbar
-    );
-    toggleExpandedBtn(
-      editorFreeTextButton,
-      mode === AnnotationEditorType.FREETEXT,
-      editorFreeTextParamsToolbar
-    );
-    toggleExpandedBtn(
-      editorHighlightButton,
-      mode === AnnotationEditorType.HIGHLIGHT,
-      editorHighlightParamsToolbar
-    );
-    toggleExpandedBtn(
-      editorInkButton,
-      mode === AnnotationEditorType.INK,
-      editorInkParamsToolbar
-    );
-    toggleExpandedBtn(
-      editorStampButton,
-      mode === AnnotationEditorType.STAMP,
-      editorStampParamsToolbar
-    );
-    toggleExpandedBtn(
-      editorSignatureButton,
-      mode === AnnotationEditorType.SIGNATURE,
-      editorSignatureParamsToolbar
-    );
+  //   toggleExpandedBtn(
+  //     editorCommentButton,
+  //     mode === AnnotationEditorType.POPUP,
+  //     editorCommentParamsToolbar
+  //   );
+  //   toggleExpandedBtn(
+  //     editorFreeTextButton,
+  //     mode === AnnotationEditorType.FREETEXT,
+  //     editorFreeTextParamsToolbar
+  //   );
+  //   toggleExpandedBtn(
+  //     editorHighlightButton,
+  //     mode === AnnotationEditorType.HIGHLIGHT,
+  //     editorHighlightParamsToolbar
+  //   );
+  //   toggleExpandedBtn(
+  //     editorInkButton,
+  //     mode === AnnotationEditorType.INK,
+  //     editorInkParamsToolbar
+  //   );
+  //   toggleExpandedBtn(
+  //     editorStampButton,
+  //     mode === AnnotationEditorType.STAMP,
+  //     editorStampParamsToolbar
+  //   );
+  //   toggleExpandedBtn(
+  //     editorSignatureButton,
+  //     mode === AnnotationEditorType.SIGNATURE,
+  //     editorSignatureParamsToolbar
+  //   );
 
-    editorCommentButton.disabled =
-      editorFreeTextButton.disabled =
-      editorHighlightButton.disabled =
-      editorInkButton.disabled =
-      editorStampButton.disabled =
-      editorSignatureButton.disabled =
-        mode === AnnotationEditorType.DISABLE;
-  }
+  //   editorCommentButton.disabled =
+  //     editorFreeTextButton.disabled =
+  //     editorHighlightButton.disabled =
+  //     editorInkButton.disabled =
+  //     editorStampButton.disabled =
+  //     editorSignatureButton.disabled =
+  //       mode === AnnotationEditorType.DISABLE;
+  // }
 
   #updateUIState(resetNumPages = false) {
     const { pageNumber, pagesCount, pageScaleValue, pageScale } = this;

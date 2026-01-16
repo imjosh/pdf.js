@@ -399,7 +399,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                 </span>
               </div>
               <div id="toolbarViewerRight" class="toolbarHorizontalGroup">
-                <div id="editorModeButtons" class="toolbarHorizontalGroup">
+                <!-- <div id="editorModeButtons" class="toolbarHorizontalGroup">
                   <div id="editorComment" class="toolbarButtonWithContainer" hidden="true">
                     <button
                       id="editorCommentButton"
@@ -604,7 +604,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                   </div>
                 </div>
 
-                <div id="editorModeSeparator" class="verticalToolbarSeparator"></div>
+                <div id="editorModeSeparator" class="verticalToolbarSeparator"></div> -->
 
                 <div class="toolbarHorizontalGroup hiddenMediumView">
                   <button id="printButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-print-button">
@@ -634,9 +634,9 @@ See https://github.com/adobe-type-tools/cmap-resources
                   <div id="secondaryToolbar" class="hidden doorHangerRight menu">
                     <div id="secondaryToolbarButtonContainer" class="menuContainer">
                       <!--#if GENERIC-->
-                      <button id="secondaryOpenFile" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-open-file-button">
+                      <!-- <button id="secondaryOpenFile" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-open-file-button">
                         <span data-l10n-id="pdfjs-open-file-button-label"></span>
-                      </button>
+                      </button> -->
                       <!--#endif-->
 
                       <div class="visibleMediumView">
@@ -676,16 +676,16 @@ See https://github.com/adobe-type-tools/cmap-resources
 
                       <div class="horizontalToolbarSeparator"></div>
 
-                      <button id="pageRotateCw" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-page-rotate-cw-button">
+                      <!-- <button id="pageRotateCw" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-page-rotate-cw-button">
                         <span data-l10n-id="pdfjs-page-rotate-cw-button-label"></span>
                       </button>
                       <button id="pageRotateCcw" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-page-rotate-ccw-button">
                         <span data-l10n-id="pdfjs-page-rotate-ccw-button-label"></span>
-                      </button>
+                      </button> -->
 
-                      <div class="horizontalToolbarSeparator"></div>
+                      <!-- <div class="horizontalToolbarSeparator"></div> -->
 
-                      <div id="cursorToolButtons" role="radiogroup">
+                      <!-- <div id="cursorToolButtons" role="radiogroup">
                         <button
                           id="cursorSelectTool"
                           class="toolbarButton labeled toggled"
@@ -708,11 +708,11 @@ See https://github.com/adobe-type-tools/cmap-resources
                         >
                           <span data-l10n-id="pdfjs-cursor-hand-tool-button-label"></span>
                         </button>
-                      </div>
+                      </div> -->
 
-                      <div class="horizontalToolbarSeparator"></div>
+                      <!-- <div class="horizontalToolbarSeparator"></div> -->
 
-                      <div id="scrollModeButtons" role="radiogroup">
+                      <!-- <div id="scrollModeButtons" role="radiogroup">
                         <button
                           id="scrollPage"
                           class="toolbarButton labeled"
@@ -759,7 +759,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                         </button>
                       </div>
 
-                      <div class="horizontalToolbarSeparator"></div>
+                      <div class="horizontalToolbarSeparator"></div> -->
 
                       <div id="spreadModeButtons" role="radiogroup">
                         <button
@@ -796,7 +796,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                           <span data-l10n-id="pdfjs-spread-even-button-label"></span>
                         </button>
                       </div>
-
+<!--
                       <div id="imageAltTextSettingsSeparator" class="horizontalToolbarSeparator hidden"></div>
                       <button
                         id="imageAltTextSettings"
@@ -807,7 +807,7 @@ See https://github.com/adobe-type-tools/cmap-resources
                         aria-controls="altTextSettingsDialog"
                       >
                         <span data-l10n-id="pdfjs-image-alt-text-settings-button-label"></span>
-                      </button>
+                      </button> -->
 
                       <div class="horizontalToolbarSeparator"></div>
 
@@ -842,7 +842,7 @@ See https://github.com/adobe-type-tools/cmap-resources
       <!-- mainContainer -->
 
       <div id="dialogContainer">
-        <dialog id="passwordDialog">
+        <!-- <dialog id="passwordDialog">
           <div class="row">
             <label for="password" id="passwordText" data-l10n-id="pdfjs-password-label"></label>
           </div>
@@ -853,8 +853,8 @@ See https://github.com/adobe-type-tools/cmap-resources
             <button id="passwordCancel" class="dialogButton" type="button"><span data-l10n-id="pdfjs-password-cancel-button"></span></button>
             <button id="passwordSubmit" class="dialogButton" type="button"><span data-l10n-id="pdfjs-password-ok-button"></span></button>
           </div>
-        </dialog>
-        <dialog id="documentPropertiesDialog">
+        </dialog> -->
+        <!-- <dialog id="documentPropertiesDialog">
           <div class="row">
             <span id="fileNameLabel" data-l10n-id="pdfjs-document-properties-file-name"></span>
             <p id="fileNameField" aria-labelledby="fileNameLabel">-</p>
@@ -1231,9 +1231,9 @@ See https://github.com/adobe-type-tools/cmap-resources
               </button>
             </div>
           </div>
-        </dialog>
+        </dialog> -->
 
-        <dialog class="dialog commentManager" id="commentManagerDialog" aria-labelledby="commentManagerTitle">
+        <!-- <dialog class="dialog commentManager" id="commentManagerDialog" aria-labelledby="commentManagerTitle">
           <div class="mainContainer">
             <div class="title" id="commentManagerToolbar">
               <span id="commentManagerTitle" role="sectionhead" data-l10n-id="pdfjs-editor-edit-comment-dialog-title-when-adding"></span>
@@ -1248,7 +1248,7 @@ See https://github.com/adobe-type-tools/cmap-resources
               </button>
             </div>
           </div>
-        </dialog>
+        </dialog> -->
 
         <!--#if !MOZCENTRAL-->
         <dialog id="printServiceDialog" style="min-width: 200px">
@@ -1270,7 +1270,7 @@ See https://github.com/adobe-type-tools/cmap-resources
       </div>
       <!-- dialogContainer -->
 
-      <div id="editorUndoBar" class="messageBar" role="status" aria-labelledby="editorUndoBarMessage" tabindex="-1" hidden>
+      <!-- <div id="editorUndoBar" class="messageBar" role="status" aria-labelledby="editorUndoBarMessage" tabindex="-1" hidden>
         <div>
           <div>
             <span id="editorUndoBarMessage" class="description"></span>
@@ -1282,7 +1282,7 @@ See https://github.com/adobe-type-tools/cmap-resources
             <span data-l10n-id="pdfjs-editor-undo-bar-close-button-label"></span>
           </button>
         </div>
-      </div>
+      </div> -->
       <!-- editorUndoBar -->
     </div>
     <!-- outerContainer -->

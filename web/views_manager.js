@@ -390,6 +390,7 @@ class ViewsManager extends Sidebar {
   #addEventListeners() {
     const { eventBus, outerContainer } = this;
 
+    this.sidebarContainer &&
     this.sidebarContainer.addEventListener("transitionend", evt => {
       if (evt.target === this.sidebarContainer) {
         outerContainer.classList.remove("viewsManagerMoving");
@@ -399,29 +400,36 @@ class ViewsManager extends Sidebar {
     });
 
     // Buttons for switching views.
+    this.thumbnailButton &&
     this.thumbnailButton.addEventListener("click", () => {
       this.switchView(SidebarView.THUMBS);
     });
 
+    this.outlineButton &&
     this.outlineButton.addEventListener("click", () => {
       this.switchView(SidebarView.OUTLINE);
     });
+    this.outlineButton &&
     this.outlineButton.addEventListener("dblclick", () => {
       eventBus.dispatch("toggleoutlinetree", { source: this });
     });
 
+    this.attachmentsButton &&
     this.attachmentsButton.addEventListener("click", () => {
       this.switchView(SidebarView.ATTACHMENTS);
     });
 
+    this.layersButton &&
     this.layersButton.addEventListener("click", () => {
       this.switchView(SidebarView.LAYERS);
     });
+    this.layersButton &&
     this.layersButton.addEventListener("dblclick", () => {
       eventBus.dispatch("resetlayers", { source: this });
     });
 
     // Buttons for view-specific options.
+    this.viewsManagerCurrentOutlineButton &&
     this.viewsManagerCurrentOutlineButton.addEventListener("click", () => {
       eventBus.dispatch("currentoutlineitem", { source: this });
     });

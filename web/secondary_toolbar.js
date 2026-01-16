@@ -73,54 +73,54 @@ class SecondaryToolbar {
       { element: options.printButton, eventName: "print", close: true },
       { element: options.downloadButton, eventName: "download", close: true },
       { element: options.viewBookmarkButton, eventName: null, close: true },
-      { element: options.firstPageButton, eventName: "firstpage", close: true },
-      { element: options.lastPageButton, eventName: "lastpage", close: true },
-      {
-        element: options.pageRotateCwButton,
-        eventName: "rotatecw",
-        close: false,
-      },
-      {
-        element: options.pageRotateCcwButton,
-        eventName: "rotateccw",
-        close: false,
-      },
-      {
-        element: options.cursorSelectToolButton,
-        eventName: "switchcursortool",
-        eventDetails: { tool: CursorTool.SELECT },
-        close: true,
-      },
-      {
-        element: options.cursorHandToolButton,
-        eventName: "switchcursortool",
-        eventDetails: { tool: CursorTool.HAND },
-        close: true,
-      },
-      {
-        element: options.scrollPageButton,
-        eventName: "switchscrollmode",
-        eventDetails: { mode: ScrollMode.PAGE },
-        close: true,
-      },
-      {
-        element: options.scrollVerticalButton,
-        eventName: "switchscrollmode",
-        eventDetails: { mode: ScrollMode.VERTICAL },
-        close: true,
-      },
-      {
-        element: options.scrollHorizontalButton,
-        eventName: "switchscrollmode",
-        eventDetails: { mode: ScrollMode.HORIZONTAL },
-        close: true,
-      },
-      {
-        element: options.scrollWrappedButton,
-        eventName: "switchscrollmode",
-        eventDetails: { mode: ScrollMode.WRAPPED },
-        close: true,
-      },
+      // { element: options.firstPageButton, eventName: "firstpage", close: true },
+      // { element: options.lastPageButton, eventName: "lastpage", close: true },
+      // {
+      //   element: options.pageRotateCwButton,
+      //   eventName: "rotatecw",
+      //   close: false,
+      // },
+      // {
+      //   element: options.pageRotateCcwButton,
+      //   eventName: "rotateccw",
+      //   close: false,
+      // },
+      // {
+      //   element: options.cursorSelectToolButton,
+      //   eventName: "switchcursortool",
+      //   eventDetails: { tool: CursorTool.SELECT },
+      //   close: true,
+      // },
+      // {
+      //   element: options.cursorHandToolButton,
+      //   eventName: "switchcursortool",
+      //   eventDetails: { tool: CursorTool.HAND },
+      //   close: true,
+      // },
+      // {
+      //   element: options.scrollPageButton,
+      //   eventName: "switchscrollmode",
+      //   eventDetails: { mode: ScrollMode.PAGE },
+      //   close: true,
+      // },
+      // {
+      //   element: options.scrollVerticalButton,
+      //   eventName: "switchscrollmode",
+      //   eventDetails: { mode: ScrollMode.VERTICAL },
+      //   close: true,
+      // },
+      // {
+      //   element: options.scrollHorizontalButton,
+      //   eventName: "switchscrollmode",
+      //   eventDetails: { mode: ScrollMode.HORIZONTAL },
+      //   close: true,
+      // },
+      // {
+      //   element: options.scrollWrappedButton,
+      //   eventName: "switchscrollmode",
+      //   eventDetails: { mode: ScrollMode.WRAPPED },
+      //   close: true,
+      // },
       {
         element: options.spreadNoneButton,
         eventName: "switchspreadmode",
@@ -139,24 +139,24 @@ class SecondaryToolbar {
         eventDetails: { mode: SpreadMode.EVEN },
         close: true,
       },
-      {
-        element: options.imageAltTextSettingsButton,
-        eventName: "imagealttextsettings",
-        close: true,
-      },
+      // {
+      //   element: options.imageAltTextSettingsButton,
+      //   eventName: "imagealttextsettings",
+      //   close: true,
+      // },
       {
         element: options.documentPropertiesButton,
         eventName: "documentproperties",
         close: true,
       },
     ];
-    if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
-      buttons.push({
-        element: options.openFileButton,
-        eventName: "openfile",
-        close: true,
-      });
-    }
+    // if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
+    //   buttons.push({
+    //     element: options.openFileButton,
+    //     eventName: "openfile",
+    //     close: true,
+    //   });
+    // }
 
     this.eventBus = eventBus;
     this.opened = false;
@@ -177,38 +177,38 @@ class SecondaryToolbar {
 
   setPageNumber(pageNumber) {
     this.pageNumber = pageNumber;
-    this.#updateUIState();
+    // this.#updateUIState();
   }
 
   setPagesCount(pagesCount) {
     this.pagesCount = pagesCount;
-    this.#updateUIState();
+    // this.#updateUIState();
   }
 
   reset() {
     this.pageNumber = 0;
     this.pagesCount = 0;
-    this.#updateUIState();
+    // this.#updateUIState();
 
     // Reset the Scroll/Spread buttons too, since they're document specific.
     this.eventBus.dispatch("switchcursortool", { source: this, reset: true });
-    this.#scrollModeChanged({ mode: ScrollMode.VERTICAL });
+    // this.#scrollModeChanged({ mode: ScrollMode.VERTICAL });
     this.#spreadModeChanged({ mode: SpreadMode.NONE });
   }
 
-  #updateUIState() {
-    const {
-      firstPageButton,
-      lastPageButton,
-      pageRotateCwButton,
-      pageRotateCcwButton,
-    } = this.#opts;
+  // #updateUIState() {
+  //   const {
+  //     firstPageButton,
+  //     lastPageButton,
+  //     pageRotateCwButton,
+  //     pageRotateCcwButton,
+  //   } = this.#opts;
 
-    firstPageButton.disabled = this.pageNumber <= 1;
-    lastPageButton.disabled = this.pageNumber >= this.pagesCount;
-    pageRotateCwButton.disabled = this.pagesCount === 0;
-    pageRotateCcwButton.disabled = this.pagesCount === 0;
-  }
+  //   firstPageButton.disabled = this.pageNumber <= 1;
+  //   lastPageButton.disabled = this.pageNumber >= this.pagesCount;
+  //   pageRotateCwButton.disabled = this.pagesCount === 0;
+  //   pageRotateCcwButton.disabled = this.pagesCount === 0;
+  // }
 
   #bindListeners(buttons) {
     const { eventBus } = this;
@@ -218,6 +218,9 @@ class SecondaryToolbar {
 
     // All items within the secondary toolbar.
     for (const { element, eventName, close, eventDetails } of buttons) {
+      if (!element) {
+        continue;
+      }
       element.addEventListener("click", evt => {
         if (eventName !== null) {
           eventBus.dispatch(eventName, { source: this, ...eventDetails });

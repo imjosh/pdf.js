@@ -501,42 +501,42 @@ const PDFViewerApplication = {
           )
         : null;
 
-    const ltr = appConfig.viewerContainer
-      ? getComputedStyle(appConfig.viewerContainer).direction === "ltr"
-      : true;
-    const commentManager =
-      AppOptions.get("enableComment") && appConfig.editCommentDialog
-        ? new CommentManager(
-            appConfig.editCommentDialog,
-            {
-              learnMoreUrl: AppOptions.get("commentLearnMoreUrl"),
-              sidebar:
-                appConfig.annotationEditorParams?.editorCommentsSidebar || null,
-              sidebarResizer:
-                appConfig.annotationEditorParams
-                  ?.editorCommentsSidebarResizer || null,
-              commentsList:
-                appConfig.annotationEditorParams?.editorCommentsSidebarList ||
-                null,
-              commentCount:
-                appConfig.annotationEditorParams?.editorCommentsSidebarCount ||
-                null,
-              sidebarTitle:
-                appConfig.annotationEditorParams?.editorCommentsSidebarTitle ||
-                null,
-              closeButton:
-                appConfig.annotationEditorParams
-                  ?.editorCommentsSidebarCloseButton || null,
-              commentToolbarButton:
-                appConfig.toolbar?.editorCommentButton || null,
-            },
-            eventBus,
-            linkService,
-            overlayManager,
-            ltr,
-            hasForcedColors
-          )
-        : null;
+    // const ltr = appConfig.viewerContainer
+    //   ? getComputedStyle(appConfig.viewerContainer).direction === "ltr"
+    //   : true;
+    // const commentManager =
+    //   AppOptions.get("enableComment") && appConfig.editCommentDialog
+    //     ? new CommentManager(
+    //         appConfig.editCommentDialog,
+    //         {
+    //           learnMoreUrl: AppOptions.get("commentLearnMoreUrl"),
+    //           sidebar:
+    //             appConfig.annotationEditorParams?.editorCommentsSidebar || null,
+    //           sidebarResizer:
+    //             appConfig.annotationEditorParams
+    //               ?.editorCommentsSidebarResizer || null,
+    //           commentsList:
+    //             appConfig.annotationEditorParams?.editorCommentsSidebarList ||
+    //             null,
+    //           commentCount:
+    //             appConfig.annotationEditorParams?.editorCommentsSidebarCount ||
+    //             null,
+    //           sidebarTitle:
+    //             appConfig.annotationEditorParams?.editorCommentsSidebarTitle ||
+    //             null,
+    //           closeButton:
+    //             appConfig.annotationEditorParams
+    //               ?.editorCommentsSidebarCloseButton || null,
+    //           commentToolbarButton:
+    //             appConfig.toolbar?.editorCommentButton || null,
+    //         },
+    //         eventBus,
+    //         linkService,
+    //         overlayManager,
+    //         ltr,
+    //         hasForcedColors
+    //       )
+    //     : null;
 
     const enableHWA = AppOptions.get("enableHWA"),
       maxCanvasPixels = AppOptions.get("maxCanvasPixels"),
@@ -550,25 +550,25 @@ const PDFViewerApplication = {
       renderingQueue,
       linkService,
       downloadManager,
-      altTextManager,
-      commentManager,
-      signatureManager,
-      editorUndoBar: this.editorUndoBar,
-      findController,
-      scriptingManager:
-        AppOptions.get("enableScripting") && pdfScriptingManager,
-      l10n,
+      // altTextManager,
+      // commentManager,
+      // signatureManager,
+      // editorUndoBar: this.editorUndoBar,
+      // findController,
+      // scriptingManager:
+      //   AppOptions.get("enableScripting") && pdfScriptingManager,
+      // l10n,
       textLayerMode: AppOptions.get("textLayerMode"),
-      annotationMode: AppOptions.get("annotationMode"),
-      annotationEditorMode,
-      annotationEditorHighlightColors: AppOptions.get("highlightEditorColors"),
-      enableHighlightFloatingButton: AppOptions.get(
-        "enableHighlightFloatingButton"
-      ),
-      enableUpdatedAddImage: AppOptions.get("enableUpdatedAddImage"),
-      enableNewAltTextWhenAddingImage: AppOptions.get(
-        "enableNewAltTextWhenAddingImage"
-      ),
+      // annotationMode: AppOptions.get("annotationMode"),
+      // annotationEditorMode,
+      // annotationEditorHighlightColors: AppOptions.get("highlightEditorColors"),
+      // enableHighlightFloatingButton: AppOptions.get(
+      //   "enableHighlightFloatingButton"
+      // ),
+      // enableUpdatedAddImage: AppOptions.get("enableUpdatedAddImage"),
+      // enableNewAltTextWhenAddingImage: AppOptions.get(
+      //   "enableNewAltTextWhenAddingImage"
+      // ),
       imageResourcesPath: AppOptions.get("imageResourcesPath"),
       enablePrintAutoRotate: AppOptions.get("enablePrintAutoRotate"),
       maxCanvasPixels,
