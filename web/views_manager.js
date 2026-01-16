@@ -267,16 +267,6 @@ class ViewsManager extends Sidebar {
       view === SidebarView.OUTLINE,
       this.outlinesView
     );
-    // toggleSelectedBtn(
-    //   this.attachmentsButton,
-    //   view === SidebarView.ATTACHMENTS,
-    //   this.attachmentsView
-    // );
-    // toggleSelectedBtn(
-    //   this.layersButton,
-    //   view === SidebarView.LAYERS,
-    //   this.layersView
-    // );
 
     if (forceOpen && !this.isOpen) {
       this.open();

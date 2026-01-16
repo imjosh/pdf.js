@@ -26,7 +26,6 @@
 
 import {
   AbortException,
-  // AnnotationMode,
   OutputScale,
   PixelsPerInch,
   setLayerDimensions,
@@ -40,12 +39,9 @@ import {
   RenderingStates,
   TextLayerMode,
 } from "./ui_utils.js";
-// import { AnnotationEditorLayerBuilder } from "./annotation_editor_layer_builder.js";
-// import { AnnotationLayerBuilder } from "./annotation_layer_builder.js";
 import { AppOptions } from "./app_options.js";
 import { Autolinker } from "./autolinker.js";
 import { BasePDFPageView } from "./base_pdf_page_view.js";
-// import { DrawLayerBuilder } from "./draw_layer_builder.js";
 import { GenericL10n } from "web-null_l10n";
 import { PDFPageDetailView } from "./pdf_page_detail_view.js";
 import { SimpleLinkService } from "./pdf_link_service.js";
@@ -110,8 +106,6 @@ const DEFAULT_LAYER_PROPERTIES =
   typeof PDFJSDev === "undefined" || !PDFJSDev.test("COMPONENTS")
     ? null
     : {
-        // annotationEditorUIManager: null,
-        // annotationStorage: null,
         downloadManager: null,
         enableScripting: false,
         fieldObjectsPromise: null,
@@ -125,8 +119,6 @@ const DEFAULT_LAYER_PROPERTIES =
 const LAYERS_ORDER = new Map([
   ["canvasWrapper", 0],
   ["textLayer", 1],
-  // ["annotationLayer", 2],
-  // ["annotationEditorLayer", 3],
   ["xfaLayer", 3],
 ]);
 
@@ -134,13 +126,7 @@ const LAYERS_ORDER = new Map([
  * @implements {IRenderableView}
  */
 class PDFPageView extends BasePDFPageView {
-  // #annotationMode = AnnotationMode.ENABLE_FORMS;
-
   #canvasWrapper = null;
-
-  // #commentManager = null;
-
-  // #enableAutoLinking = true;
 
   #hasRestrictedScaling = false;
 
@@ -191,8 +177,6 @@ class PDFPageView extends BasePDFPageView {
     this._optionalContentConfigPromise =
       options.optionalContentConfigPromise || null;
     this.#textLayerMode = options.textLayerMode ?? TextLayerMode.ENABLE;
-    // this.#annotationMode =
-    //   options.annotationMode ?? AnnotationMode.ENABLE_FORMS;
     this.imageResourcesPath = options.imageResourcesPath || "";
     this.enableDetailCanvas = options.enableDetailCanvas ?? true;
     this.maxCanvasPixels =
@@ -200,8 +184,6 @@ class PDFPageView extends BasePDFPageView {
     this.maxCanvasDim = options.maxCanvasDim || AppOptions.get("maxCanvasDim");
     this.capCanvasAreaFactor =
       options.capCanvasAreaFactor ?? AppOptions.get("capCanvasAreaFactor");
-    // this.#enableAutoLinking = options.enableAutoLinking !== false;
-    // this.#commentManager = options.commentManager || null;
 
     this.l10n = options.l10n;
     if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
@@ -213,10 +195,6 @@ class PDFPageView extends BasePDFPageView {
       this._container = container;
     }
 
-    // this._annotationCanvasMap = null;
-
-    // this.annotationLayer = null;
-    // this.annotationEditorLayer = null;
     this.textLayer = null;
     this.xfaLayer = null;
     this.structTreeLayer = null;
@@ -387,37 +365,6 @@ class PDFPageView extends BasePDFPageView {
       error,
     });
   }
-
-  // async #renderAnnotationLayer() {
-  //   let error = null;
-  //   try {
-  //     await this.annotationLayer.render({
-  //       viewport: this.viewport,
-  //       intent: "display",
-  //       structTreeLayer: this.structTreeLayer,
-  //     });
-  //   } catch (ex) {
-  //     console.error("#renderAnnotationLayer:", ex);
-  //     error = ex;
-  //   } finally {
-  //     this.#dispatchLayerRendered("annotationlayerrendered", error);
-  //   }
-  // }
-
-  // async #renderAnnotationEditorLayer() {
-  //   let error = null;
-  //   try {
-  //     await this.annotationEditorLayer.render({
-  //       viewport: this.viewport,
-  //       intent: "display",
-  //     });
-  //   } catch (ex) {
-  //     console.error("#renderAnnotationEditorLayer:", ex);
-  //     error = ex;
-  //   } finally {
-  //     this.#dispatchLayerRendered("annotationeditorlayerrendered", error);
-  //   }
-  // }
 
   async #renderDrawLayer() {
     try {
@@ -941,9 +888,7 @@ class PDFPageView extends BasePDFPageView {
       canvas,
       transform,
       viewport: this.viewport,
-      // annotationMode: this.#annotationMode,
       optionalContentConfigPromise: this._optionalContentConfigPromise,
-      // annotationCanvasMap: this._annotationCanvasMap,
       pageColors: this.pageColors,
       isEditing: this.#isEditing,
       recordOperations,
@@ -987,44 +932,6 @@ class PDFPageView extends BasePDFPageView {
         },
       });
     }
-
-    // if (
-    //   !this.annotationLayer
-    //   // &&
-    //   // this.#annotationMode !== AnnotationMode.DISABLE
-    // ) {
-    //   const {
-    //     annotationStorage,
-    //     annotationEditorUIManager,
-    //     downloadManager,
-    //     enableComment,
-    //     enableScripting,
-    //     fieldObjectsPromise,
-    //     hasJSActionsPromise,
-    //     linkService,
-    //   } = this.#layerProperties;
-
-    //   this._annotationCanvasMap ||= new Map();
-    //   // this.annotationLayer = new AnnotationLayerBuilder({
-    //   //   pdfPage,
-    //   //   annotationStorage,
-    //   //   imageResourcesPath: this.imageResourcesPath,
-    //   //   // renderForms: this.#annotationMode === AnnotationMode.ENABLE_FORMS,
-    //   //   linkService,
-    //   //   downloadManager,
-    //   //   enableComment,
-    //   //   enableScripting,
-    //   //   hasJSActionsPromise,
-    //   //   fieldObjectsPromise,
-    //   //   annotationCanvasMap: this._annotationCanvasMap,
-    //   //   accessibilityManager: this._accessibilityManager,
-    //   //   annotationEditorUIManager,
-    //   //   commentManager: this.#commentManager,
-    //   //   onAppend: annotationLayerDiv => {
-    //   //     this.#addLayer(annotationLayerDiv, "annotationLayer");
-    //   //   },
-    //   // });
-    // }
 
     const { width, height } = viewport;
     this.#originalViewport = viewport;
@@ -1103,46 +1010,6 @@ class PDFPageView extends BasePDFPageView {
       );
 
       const textLayerPromise = this.#renderTextLayer();
-
-      // if (this.annotationLayer) {
-      //   // await this.#renderAnnotationLayer();
-
-      //   if (this.#enableAutoLinking && this.annotationLayer && this.textLayer) {
-      //     await this.#injectLinkAnnotations(textLayerPromise);
-      //   }
-      // }
-
-      // const { annotationEditorUIManager } = this.#layerProperties;
-
-      // if (!annotationEditorUIManager) {
-      //   return;
-      // }
-      // this.drawLayer ||= new DrawLayerBuilder({
-      //   pageIndex: this.id,
-      // });
-      // await this.#renderDrawLayer();
-      // this.drawLayer.setParent(canvasWrapper);
-
-      // if (
-      //   this.annotationLayer
-      //   // ||
-      //   // this.#annotationMode === AnnotationMode.DISABLE
-      // ) {
-      //   this.annotationEditorLayer ||= new AnnotationEditorLayerBuilder({
-      //     uiManager: annotationEditorUIManager,
-      //     pdfPage,
-      //     l10n,
-      //     structTreeLayer: this.structTreeLayer,
-      //     accessibilityManager: this._accessibilityManager,
-      //     annotationLayer: this.annotationLayer?.annotationLayer,
-      //     textLayer: this.textLayer,
-      //     drawLayer: this.drawLayer.getDrawLayer(),
-      //     onAppend: annotationEditorLayerDiv => {
-      //       this.#addLayer(annotationEditorLayerDiv, "annotationEditorLayer");
-      //     },
-      //   });
-      //   // this.#renderAnnotationEditorLayer();
-      // }
     });
 
     if (pdfPage.isPureXfa) {
