@@ -238,60 +238,60 @@ class SecondaryToolbar {
       });
     }
 
-    eventBus._on("cursortoolchanged", this.#cursorToolChanged.bind(this));
-    eventBus._on("scrollmodechanged", this.#scrollModeChanged.bind(this));
+    // eventBus._on("cursortoolchanged", this.#cursorToolChanged.bind(this));
+    // eventBus._on("scrollmodechanged", this.#scrollModeChanged.bind(this));
     eventBus._on("spreadmodechanged", this.#spreadModeChanged.bind(this));
   }
 
-  #cursorToolChanged({ tool, disabled }) {
-    const { cursorSelectToolButton, cursorHandToolButton } = this.#opts;
+  // #cursorToolChanged({ tool, disabled }) {
+  //   const { cursorSelectToolButton, cursorHandToolButton } = this.#opts;
 
-    toggleCheckedBtn(cursorSelectToolButton, tool === CursorTool.SELECT);
-    toggleCheckedBtn(cursorHandToolButton, tool === CursorTool.HAND);
+  //   toggleCheckedBtn(cursorSelectToolButton, tool === CursorTool.SELECT);
+  //   toggleCheckedBtn(cursorHandToolButton, tool === CursorTool.HAND);
 
-    cursorSelectToolButton.disabled = disabled;
-    cursorHandToolButton.disabled = disabled;
-  }
+  //   cursorSelectToolButton.disabled = disabled;
+  //   cursorHandToolButton.disabled = disabled;
+  // }
 
-  #scrollModeChanged({ mode }) {
-    const {
-      scrollPageButton,
-      scrollVerticalButton,
-      scrollHorizontalButton,
-      scrollWrappedButton,
-      spreadNoneButton,
-      spreadOddButton,
-      spreadEvenButton,
-    } = this.#opts;
+  // #scrollModeChanged({ mode }) {
+  //   const {
+  //     scrollPageButton,
+  //     scrollVerticalButton,
+  //     scrollHorizontalButton,
+  //     scrollWrappedButton,
+  //     spreadNoneButton,
+  //     spreadOddButton,
+  //     spreadEvenButton,
+  //   } = this.#opts;
 
-    toggleCheckedBtn(scrollPageButton, mode === ScrollMode.PAGE);
-    toggleCheckedBtn(scrollVerticalButton, mode === ScrollMode.VERTICAL);
-    toggleCheckedBtn(scrollHorizontalButton, mode === ScrollMode.HORIZONTAL);
-    toggleCheckedBtn(scrollWrappedButton, mode === ScrollMode.WRAPPED);
+  //   toggleCheckedBtn(scrollPageButton, mode === ScrollMode.PAGE);
+  //   toggleCheckedBtn(scrollVerticalButton, mode === ScrollMode.VERTICAL);
+  //   toggleCheckedBtn(scrollHorizontalButton, mode === ScrollMode.HORIZONTAL);
+  //   toggleCheckedBtn(scrollWrappedButton, mode === ScrollMode.WRAPPED);
 
-    // Permanently *disable* the Scroll buttons when PAGE-scrolling is being
-    // enforced for *very* long/large documents; please see the `BaseViewer`.
-    const forceScrollModePage =
-      this.pagesCount > PagesCountLimit.FORCE_SCROLL_MODE_PAGE;
-    scrollPageButton.disabled = forceScrollModePage;
-    scrollVerticalButton.disabled = forceScrollModePage;
-    scrollHorizontalButton.disabled = forceScrollModePage;
-    scrollWrappedButton.disabled = forceScrollModePage;
+  //   // Permanently *disable* the Scroll buttons when PAGE-scrolling is being
+  //   // enforced for *very* long/large documents; please see the `BaseViewer`.
+  //   const forceScrollModePage =
+  //     this.pagesCount > PagesCountLimit.FORCE_SCROLL_MODE_PAGE;
+  //   scrollPageButton.disabled = forceScrollModePage;
+  //   scrollVerticalButton.disabled = forceScrollModePage;
+  //   scrollHorizontalButton.disabled = forceScrollModePage;
+  //   scrollWrappedButton.disabled = forceScrollModePage;
 
-    // Temporarily *disable* the Spread buttons when horizontal scrolling is
-    // enabled, since the non-default Spread modes doesn't affect the layout.
-    const isHorizontal = mode === ScrollMode.HORIZONTAL;
-    spreadNoneButton.disabled = isHorizontal;
-    spreadOddButton.disabled = isHorizontal;
-    spreadEvenButton.disabled = isHorizontal;
-  }
+  //   // Temporarily *disable* the Spread buttons when horizontal scrolling is
+  //   // enabled, since the non-default Spread modes doesn't affect the layout.
+  //   const isHorizontal = mode === ScrollMode.HORIZONTAL;
+  //   spreadNoneButton.disabled = isHorizontal;
+  //   spreadOddButton.disabled = isHorizontal;
+  //   spreadEvenButton.disabled = isHorizontal;
+  // }
 
   #spreadModeChanged({ mode }) {
-    const { spreadNoneButton, spreadOddButton, spreadEvenButton } = this.#opts;
+    const { spreadNoneButton, spreadOddButton } = this.#opts;
 
     toggleCheckedBtn(spreadNoneButton, mode === SpreadMode.NONE);
     toggleCheckedBtn(spreadOddButton, mode === SpreadMode.ODD);
-    toggleCheckedBtn(spreadEvenButton, mode === SpreadMode.EVEN);
+    // toggleCheckedBtn(spreadEvenButton, mode === SpreadMode.EVEN);
   }
 
   open() {

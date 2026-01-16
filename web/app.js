@@ -63,26 +63,26 @@ import {
 import { AppOptions, OptionKind } from "./app_options.js";
 import { EventBus, FirefoxEventBus } from "./event_utils.js";
 import { ExternalServices, initCom, MLManager } from "web-external_services";
-import {
-  ImageAltTextSettings,
-  NewAltTextManager,
-} from "web-new_alt_text_manager";
+// import {
+//   ImageAltTextSettings,
+//   NewAltTextManager,
+// } from "web-new_alt_text_manager";
 import { LinkTarget, PDFLinkService } from "./pdf_link_service.js";
-import { AltTextManager } from "web-alt_text_manager";
-import { AnnotationEditorParams } from "web-annotation_editor_params";
+// import { AltTextManager } from "web-alt_text_manager";
+// import { AnnotationEditorParams } from "web-annotation_editor_params";
 import { CaretBrowsingMode } from "./caret_browsing.js";
-import { CommentManager } from "./comment_manager.js";
+// import { CommentManager } from "./comment_manager.js";
 import { DownloadManager } from "web-download_manager";
-import { EditorUndoBar } from "./editor_undo_bar.js";
+// import { EditorUndoBar } from "./editor_undo_bar.js";
 import { OverlayManager } from "./overlay_manager.js";
-import { PasswordPrompt } from "./password_prompt.js";
-import { PDFAttachmentViewer } from "web-pdf_attachment_viewer";
+// import { PasswordPrompt } from "./password_prompt.js";
+// import { PDFAttachmentViewer } from "web-pdf_attachment_viewer";
 import { PDFCursorTools } from "web-pdf_cursor_tools";
 import { PDFDocumentProperties } from "web-pdf_document_properties";
-import { PDFFindBar } from "web-pdf_find_bar";
-import { PDFFindController } from "./pdf_find_controller.js";
+// import { PDFFindBar } from "web-pdf_find_bar";
+// import { PDFFindController } from "./pdf_find_controller.js";
 import { PDFHistory } from "./pdf_history.js";
-import { PDFLayerViewer } from "web-pdf_layer_viewer";
+// import { PDFLayerViewer } from "web-pdf_layer_viewer";
 import { PDFOutlineViewer } from "web-pdf_outline_viewer";
 import { PDFPresentationMode } from "web-pdf_presentation_mode";
 import { PDFPrintServiceFactory } from "web-print_service";
@@ -93,7 +93,7 @@ import { PDFThumbnailViewer } from "web-pdf_thumbnail_viewer";
 import { PDFViewer } from "./pdf_viewer.js";
 import { Preferences } from "web-preferences";
 import { SecondaryToolbar } from "web-secondary_toolbar";
-import { SignatureManager } from "web-signature_manager";
+// import { SignatureManager } from "web-signature_manager";
 import { Toolbar } from "web-toolbar";
 import { ViewHistory } from "./view_history.js";
 import { ViewsManager } from "web-views_manager";
@@ -434,14 +434,14 @@ const PDFViewerApplication = {
 
     const downloadManager = (this.downloadManager = new DownloadManager());
 
-    const findController = (this.findController = new PDFFindController({
-      linkService,
-      eventBus,
-      updateMatchesCountOnProgress:
-        typeof PDFJSDev === "undefined"
-          ? !window.isGECKOVIEW
-          : !PDFJSDev.test("GECKOVIEW"),
-    }));
+    // const findController = (this.findController = new PDFFindController({
+    //   linkService,
+    //   eventBus,
+    //   updateMatchesCountOnProgress:
+    //     typeof PDFJSDev === "undefined"
+    //       ? !window.isGECKOVIEW
+    //       : !PDFJSDev.test("GECKOVIEW"),
+    // }));
 
     const pdfScriptingManager = (this.pdfScriptingManager =
       new PDFScriptingManager({
@@ -2588,10 +2588,10 @@ function onUpdateViewarea({ location }) {
         // Unable to write to storage.
       });
   }
-  if (this.appConfig.secondaryToolbar) {
-    this.appConfig.secondaryToolbar.viewBookmarkButton.href =
-      this.pdfLinkService.getAnchorUrl(location.pdfOpenParams);
-  }
+  // if (this.appConfig.secondaryToolbar) {
+  //   this.appConfig.secondaryToolbar.viewBookmarkButton.href =
+  //     this.pdfLinkService.getAnchorUrl(location.pdfOpenParams);
+  // }
 }
 
 function onViewerModesChanged(name, evt) {
