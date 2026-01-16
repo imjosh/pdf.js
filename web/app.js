@@ -106,12 +106,164 @@ const ViewOnLoad = {
   INITIAL: 1,
 };
 
+/**
+ * Normalizes a key string for comparison.
+ * @private
+ */
+function normalizeKey(s) {
+  return String(s ?? "")
+    .trim()
+    .replaceAll(/\s+/g, " ")
+    .toLowerCase();
+}
+
+/**
+ * Converts a destination array to a page number.
+ * @private
+ */
+async function destArrayToPage(doc, destArray) {
+  if (!destArray || !Array.isArray(destArray) || !destArray[0]) {
+    return null;
+  }
+  const pageRef = destArray[0];
+  const pageIndex = await doc.getPageIndex(pageRef);
+  return pageIndex + 1;
+}
+
+/**
+ * Finds a destination by title in the outline/bookmarks.
+ * @private
+ */
+async function findOutlineDestByTitle(outlineItems, wantedTitleNorm) {
+  if (!Array.isArray(outlineItems)) {
+    return null;
+  }
+  for (const item of outlineItems) {
+    if (!item) {
+      continue;
+    }
+    const titleNorm = normalizeKey(item.title);
+    if (titleNorm && titleNorm === wantedTitleNorm) {
+      return item.dest ?? null;
+    }
+    const nested = await findOutlineDestByTitle(item.items, wantedTitleNorm);
+    if (nested) {
+      return nested;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves a destination name to a page number using multiple strategies.
+ * @private
+ */
+async function resolveDestToPage(doc, destNameRaw) {
+  // Tries multiple strategies:
+  // 1) True named destination: getDestination(name)
+  // 2) Named destinations map: getDestinations() and match with normalized key
+  // 3) Outline title fallback: match bookmark title to dest
+  const destName = String(destNameRaw ?? "");
+  if (!destName) {
+    return null;
+  }
+
+  // 1) Exact named destination
+  try {
+    const dest = await doc.getDestination(destName);
+    const page = await destArrayToPage(doc, dest);
+    if (page) {
+      return page;
+    }
+  } catch {
+    // ignore and fall through
+  }
+
+  const wantedNorm = normalizeKey(destName);
+
+  // 2) Search through all named destinations with normalization
+  try {
+    const all = await doc.getDestinations(); // { [name: string]: DestArray }
+    if (all && typeof all === "object") {
+      // exact key first
+      if (Object.prototype.hasOwnProperty.call(all, destName)) {
+        const page = await destArrayToPage(doc, all[destName]);
+        if (page) {
+          return page;
+        }
+      }
+      // normalized key match
+      for (const [name, destArray] of Object.entries(all)) {
+        if (normalizeKey(name) === wantedNorm) {
+          const page = await destArrayToPage(doc, destArray);
+          if (page) {
+            return page;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore and fall through
+  }
+
+  // 3) Outline title fallback (bookmark text)
+  try {
+    const outline = await doc.getOutline();
+    const outlineDest = await findOutlineDestByTitle(outline, wantedNorm);
+    if (Array.isArray(outlineDest)) {
+      const page = await destArrayToPage(doc, outlineDest);
+      if (page) {
+        return page;
+      }
+    }
+    if (typeof outlineDest === "string" && outlineDest) {
+      // outline can reference a named destination string
+      const destArray = await doc.getDestination(outlineDest);
+      const page = await destArrayToPage(doc, destArray);
+      if (page) {
+        return page;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
+/**
+ * Parses hash fragment for page and destination parameters.
+ * Supports:
+ * - Chrome-style: #Some%20Destination%20Name
+ * - PDF open params: #page=10 or #nameddest=Foo
+ * @private
+ */
+function parseHashJump(hash) {
+  const raw = String(hash || "").replace(/^#/, "");
+  if (!raw) {
+    return { page: null, dest: null };
+  }
+
+  // If it looks like key=value pairs, parse as params
+  if (raw.includes("=")) {
+    const hp = new URLSearchParams(raw);
+    const page = hp.get("page");
+    const dest = hp.get("nameddest") || hp.get("dest");
+    return { page, dest };
+  }
+
+  // Otherwise treat the entire fragment as a destination name
+  return { page: null, dest: decodeURIComponent(raw) };
+}
+
 const PDFViewerApplication = {
   initialBookmark: document.location.hash.substring(1),
   _initializedCapability: {
     ...Promise.withResolvers(),
     settled: false,
   },
+  _urlPageParam: null,
+  _urlDestParam: null,
   appConfig: null,
   /** @type {PDFDocumentProxy} */
   pdfDocument: null,
@@ -723,14 +875,6 @@ const PDFViewerApplication = {
       });
     }
 
-    if (appConfig.passwordOverlay) {
-      this.passwordPrompt = new PasswordPrompt(
-        appConfig.passwordOverlay,
-        overlayManager,
-        this.isViewerEmbedded
-      );
-    }
-
     if (appConfig.viewsManager?.outlinesView) {
       this.pdfOutlineViewer = new PDFOutlineViewer({
         container: appConfig.viewsManager.outlinesView,
@@ -791,11 +935,23 @@ const PDFViewerApplication = {
       const params = parseQueryString(queryString);
       file = params.get("file") ?? AppOptions.get("defaultUrl");
       try {
-        file = new URL(file).href;
+        // Use window.location.origin as base to properly resolve relative URLs
+        file = new URL(file, window.origin).href;
       } catch {
         file = encodeURIComponent(file).replaceAll("%2F", "/");
       }
       validateFileURL(file);
+
+      // Parse page and destination parameters from query string and hash
+      const pageParam = params.get("page");
+      const destParam = params.get("dest") || params.get("nameddest");
+      const hashJump = parseHashJump(document.location.hash);
+      const effectiveDest = destParam || hashJump.dest;
+      const effectivePage = pageParam || hashJump.page;
+
+      // Store for use during document loading
+      this._urlPageParam = effectivePage ? Number(effectivePage) : null;
+      this._urlDestParam = effectiveDest || null;
     } else if (PDFJSDev.test("MOZCENTRAL")) {
       file = window.location.href;
     } else if (PDFJSDev.test("CHROME")) {
@@ -1510,7 +1666,67 @@ const PDFViewerApplication = {
           let scrollMode = AppOptions.get("scrollModeOnLoad");
           let spreadMode = AppOptions.get("spreadModeOnLoad");
 
-          if (stored?.page && viewOnLoad !== ViewOnLoad.INITIAL) {
+          // Check for URL parameters (page or destination)
+          let urlPage = null;
+          let urlDestHash = null;
+          if (this._urlDestParam) {
+            try {
+              urlPage = await resolveDestToPage(
+                pdfDocument,
+                this._urlDestParam
+              );
+              if (!urlPage) {
+                // Destination not resolved to a page, use as named destination
+                urlDestHash = `nameddest=${encodeURIComponent(
+                  this._urlDestParam
+                )}`;
+                console.warn(
+                  `Destination not found: "${this._urlDestParam}". ` +
+                    `Will try as named destination.`
+                );
+              }
+            } catch (ex) {
+              // On error, try as named destination
+              urlDestHash = `nameddest=${encodeURIComponent(
+                this._urlDestParam
+              )}`;
+              console.warn(
+                `Error resolving destination "${this._urlDestParam}":`,
+                ex
+              );
+            }
+          } else if (this._urlPageParam) {
+            urlPage = this._urlPageParam;
+            // Clamp to valid page range
+            if (urlPage < 1) {
+              urlPage = 1;
+            }
+            if (urlPage > pdfDocument.numPages) {
+              urlPage = pdfDocument.numPages;
+            }
+          }
+
+          // URL parameters take precedence over stored view and initialBookmark
+          if (urlPage) {
+            hash = `page=${urlPage}`;
+            if (zoom) {
+              hash += `&zoom=${zoom}`;
+            }
+            // Clear initialBookmark since we're using URL parameter
+            if (this._urlDestParam || this._urlPageParam) {
+              this.initialBookmark = null;
+            }
+          } else if (urlDestHash) {
+            // Use named destination in hash
+            hash = urlDestHash;
+            if (zoom) {
+              hash += `&zoom=${zoom}`;
+            }
+            // Clear initialBookmark since we're using URL parameter
+            if (this._urlDestParam) {
+              this.initialBookmark = null;
+            }
+          } else if (stored?.page && viewOnLoad !== ViewOnLoad.INITIAL) {
             hash =
               `page=${stored.page}&zoom=${zoom || stored.zoom},` +
               `${stored.scrollLeft},${stored.scrollTop}`;
@@ -1550,6 +1766,10 @@ const PDFViewerApplication = {
             spreadMode,
           });
           this.eventBus.dispatch("documentinit", { source: this });
+
+          // Clear URL parameters after use
+          this._urlPageParam = null;
+          this._urlDestParam = null;
 
           // For documents with different page sizes, once all pages are
           // resolved, ensure that the correct location becomes visible on load.
