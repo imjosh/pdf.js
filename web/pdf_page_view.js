@@ -26,6 +26,7 @@
 
 import {
   AbortException,
+  AnnotationMode,
   OutputScale,
   PixelsPerInch,
   setLayerDimensions,
@@ -39,6 +40,7 @@ import {
   RenderingStates,
   TextLayerMode,
 } from "./ui_utils.js";
+import { AnnotationLayerBuilder } from "./annotation_layer_builder.js";
 import { AppOptions } from "./app_options.js";
 import { Autolinker } from "./autolinker.js";
 import { BasePDFPageView } from "./base_pdf_page_view.js";
@@ -119,6 +121,7 @@ const DEFAULT_LAYER_PROPERTIES =
 const LAYERS_ORDER = new Map([
   ["canvasWrapper", 0],
   ["textLayer", 1],
+  ["annotationLayer", 2],
   ["xfaLayer", 3],
 ]);
 
@@ -126,6 +129,8 @@ const LAYERS_ORDER = new Map([
  * @implements {IRenderableView}
  */
 class PDFPageView extends BasePDFPageView {
+  #annotationMode = AnnotationMode.ENABLE_FORMS;
+
   #canvasWrapper = null;
 
   #hasRestrictedScaling = false;
@@ -177,6 +182,8 @@ class PDFPageView extends BasePDFPageView {
     this._optionalContentConfigPromise =
       options.optionalContentConfigPromise || null;
     this.#textLayerMode = options.textLayerMode ?? TextLayerMode.ENABLE;
+    this.#annotationMode =
+      options.annotationMode ?? AnnotationMode.ENABLE_FORMS;
     this.imageResourcesPath = options.imageResourcesPath || "";
     this.enableDetailCanvas = options.enableDetailCanvas ?? true;
     this.maxCanvasPixels =
@@ -196,6 +203,8 @@ class PDFPageView extends BasePDFPageView {
     }
 
     this.textLayer = null;
+    this._annotationCanvasMap = null;
+    this.annotationLayer = null;
     this.xfaLayer = null;
     this.structTreeLayer = null;
     this.drawLayer = null;
@@ -888,7 +897,9 @@ class PDFPageView extends BasePDFPageView {
       canvas,
       transform,
       viewport: this.viewport,
+      annotationMode: this.#annotationMode,
       optionalContentConfigPromise: this._optionalContentConfigPromise,
+      annotationCanvasMap: this._annotationCanvasMap,
       pageColors: this.pageColors,
       isEditing: this.#isEditing,
       recordOperations,
@@ -929,6 +940,38 @@ class PDFPageView extends BasePDFPageView {
           this.l10n.pause();
           this.#addLayer(textLayerDiv, "textLayer");
           this.l10n.resume();
+        },
+      });
+    }
+
+    if (!this.annotationLayer && this.#annotationMode !== AnnotationMode.DISABLE) {
+      const {
+        annotationStorage,
+        downloadManager,
+        enableComment,
+        enableScripting,
+        fieldObjectsPromise,
+        hasJSActionsPromise,
+        linkService,
+      } = this.#layerProperties;
+
+      this._accessibilityManager ||= new TextAccessibilityManager();
+      this._annotationCanvasMap ||= new Map();
+      this.annotationLayer = new AnnotationLayerBuilder({
+        pdfPage,
+        annotationStorage,
+        imageResourcesPath: this.imageResourcesPath,
+        renderForms: this.#annotationMode === AnnotationMode.ENABLE_FORMS,
+        linkService,
+        downloadManager,
+        enableComment,
+        enableScripting,
+        hasJSActionsPromise,
+        fieldObjectsPromise,
+        annotationCanvasMap: this._annotationCanvasMap,
+        accessibilityManager: this._accessibilityManager,
+        onAppend: annotationLayerDiv => {
+          this.#addLayer(annotationLayerDiv, "annotationLayer");
         },
       });
     }
@@ -1010,6 +1053,15 @@ class PDFPageView extends BasePDFPageView {
       );
 
       const textLayerPromise = this.#renderTextLayer();
+
+      if (this.annotationLayer) {
+        await this.annotationLayer.render({
+          viewport: this.viewport,
+          intent: "display",
+          structTreeLayer: this.structTreeLayer,
+        });
+      }
+      await textLayerPromise;
     });
 
     if (pdfPage.isPureXfa) {

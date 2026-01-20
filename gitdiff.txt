@@ -1,0 +1,2594 @@
+diff --git a/web/TODO.md b/web/TODO.md
+new file mode 100644
+index 000000000..f6db075fc
+--- /dev/null
++++ b/web/TODO.md
+@@ -0,0 +1,30 @@
++Todo:
++
++- See git commits for what files were changed.
++
++- Testing this in C:\Users\Josh\Documents\GitHub\work\test-pdfjs-pagebookmark-viewer\custom_viewer\
++
++- think ctrl-f is being trapped
++
++-I think removing annotations stuff broke the toc links. it also broke the form fields in md letters but not sure if that's important.
++
++-There is a lot more that can be removed
++
++-Try minifying
++
++    terser pdf.mjs -o pdf.mjs --compress --mangle
++
++    terser pdf.worker.mjs -o pdf.worker.mjs --compress --mangle
++
++  - Works well, about 50% reduction. Interested to see what gzip could do
++
++- I edited the locale file, but it reverted? spread labels should be "1-page" and "2-page"
++
++- css & html could be minified
++- not sure if fonts folder is required
++- wasm license files could be deleted
++- iccs folder not needed? not needed
++- cmaps folder not needed? only if PDFs are using special characters and asian fonts
++- images could be pruned.  Can embed svgs in html or otherwise bundle?
++  - https://chatgpt.com/c/696abeb0-e6ec-8329-9b3d-b1ca126d449b
++- probably should keep fonts folder
+diff --git a/web/app.js b/web/app.js
+index c25a7afb1..e09123ece 100644
+--- a/web/app.js
++++ b/web/app.js
+@@ -63,26 +63,26 @@ import {
+ import { AppOptions, OptionKind } from "./app_options.js";
+ import { EventBus, FirefoxEventBus } from "./event_utils.js";
+ import { ExternalServices, initCom, MLManager } from "web-external_services";
+-import {
+-  ImageAltTextSettings,
+-  NewAltTextManager,
+-} from "web-new_alt_text_manager";
++// import {
++//   ImageAltTextSettings,
++//   NewAltTextManager,
++// } from "web-new_alt_text_manager";
+ import { LinkTarget, PDFLinkService } from "./pdf_link_service.js";
+-import { AltTextManager } from "web-alt_text_manager";
+-import { AnnotationEditorParams } from "web-annotation_editor_params";
++// import { AltTextManager } from "web-alt_text_manager";
++// import { AnnotationEditorParams } from "web-annotation_editor_params";
+ import { CaretBrowsingMode } from "./caret_browsing.js";
+-import { CommentManager } from "./comment_manager.js";
++// import { CommentManager } from "./comment_manager.js";
+ import { DownloadManager } from "web-download_manager";
+-import { EditorUndoBar } from "./editor_undo_bar.js";
++// import { EditorUndoBar } from "./editor_undo_bar.js";
+ import { OverlayManager } from "./overlay_manager.js";
+-import { PasswordPrompt } from "./password_prompt.js";
+-import { PDFAttachmentViewer } from "web-pdf_attachment_viewer";
++// import { PasswordPrompt } from "./password_prompt.js";
++// import { PDFAttachmentViewer } from "web-pdf_attachment_viewer";
+ import { PDFCursorTools } from "web-pdf_cursor_tools";
+ import { PDFDocumentProperties } from "web-pdf_document_properties";
+-import { PDFFindBar } from "web-pdf_find_bar";
+-import { PDFFindController } from "./pdf_find_controller.js";
++// import { PDFFindBar } from "web-pdf_find_bar";
++// import { PDFFindController } from "./pdf_find_controller.js";
+ import { PDFHistory } from "./pdf_history.js";
+-import { PDFLayerViewer } from "web-pdf_layer_viewer";
++// import { PDFLayerViewer } from "web-pdf_layer_viewer";
+ import { PDFOutlineViewer } from "web-pdf_outline_viewer";
+ import { PDFPresentationMode } from "web-pdf_presentation_mode";
+ import { PDFPrintServiceFactory } from "web-print_service";
+@@ -93,7 +93,7 @@ import { PDFThumbnailViewer } from "web-pdf_thumbnail_viewer";
+ import { PDFViewer } from "./pdf_viewer.js";
+ import { Preferences } from "web-preferences";
+ import { SecondaryToolbar } from "web-secondary_toolbar";
+-import { SignatureManager } from "web-signature_manager";
++// import { SignatureManager } from "web-signature_manager";
+ import { Toolbar } from "web-toolbar";
+ import { ViewHistory } from "./view_history.js";
+ import { ViewsManager } from "web-views_manager";
+@@ -106,12 +106,164 @@ const ViewOnLoad = {
+   INITIAL: 1,
+ };
+ 
++/**
++ * Normalizes a key string for comparison.
++ * @private
++ */
++function normalizeKey(s) {
++  return String(s ?? "")
++    .trim()
++    .replaceAll(/\s+/g, " ")
++    .toLowerCase();
++}
++
++/**
++ * Converts a destination array to a page number.
++ * @private
++ */
++async function destArrayToPage(doc, destArray) {
++  if (!destArray || !Array.isArray(destArray) || !destArray[0]) {
++    return null;
++  }
++  const pageRef = destArray[0];
++  const pageIndex = await doc.getPageIndex(pageRef);
++  return pageIndex + 1;
++}
++
++/**
++ * Finds a destination by title in the outline/bookmarks.
++ * @private
++ */
++async function findOutlineDestByTitle(outlineItems, wantedTitleNorm) {
++  if (!Array.isArray(outlineItems)) {
++    return null;
++  }
++  for (const item of outlineItems) {
++    if (!item) {
++      continue;
++    }
++    const titleNorm = normalizeKey(item.title);
++    if (titleNorm && titleNorm === wantedTitleNorm) {
++      return item.dest ?? null;
++    }
++    const nested = await findOutlineDestByTitle(item.items, wantedTitleNorm);
++    if (nested) {
++      return nested;
++    }
++  }
++  return null;
++}
++
++/**
++ * Resolves a destination name to a page number using multiple strategies.
++ * @private
++ */
++async function resolveDestToPage(doc, destNameRaw) {
++  // Tries multiple strategies:
++  // 1) True named destination: getDestination(name)
++  // 2) Named destinations map: getDestinations() and match with normalized key
++  // 3) Outline title fallback: match bookmark title to dest
++  const destName = String(destNameRaw ?? "");
++  if (!destName) {
++    return null;
++  }
++
++  // 1) Exact named destination
++  try {
++    const dest = await doc.getDestination(destName);
++    const page = await destArrayToPage(doc, dest);
++    if (page) {
++      return page;
++    }
++  } catch {
++    // ignore and fall through
++  }
++
++  const wantedNorm = normalizeKey(destName);
++
++  // 2) Search through all named destinations with normalization
++  try {
++    const all = await doc.getDestinations(); // { [name: string]: DestArray }
++    if (all && typeof all === "object") {
++      // exact key first
++      if (Object.prototype.hasOwnProperty.call(all, destName)) {
++        const page = await destArrayToPage(doc, all[destName]);
++        if (page) {
++          return page;
++        }
++      }
++      // normalized key match
++      for (const [name, destArray] of Object.entries(all)) {
++        if (normalizeKey(name) === wantedNorm) {
++          const page = await destArrayToPage(doc, destArray);
++          if (page) {
++            return page;
++          }
++        }
++      }
++    }
++  } catch {
++    // ignore and fall through
++  }
++
++  // 3) Outline title fallback (bookmark text)
++  try {
++    const outline = await doc.getOutline();
++    const outlineDest = await findOutlineDestByTitle(outline, wantedNorm);
++    if (Array.isArray(outlineDest)) {
++      const page = await destArrayToPage(doc, outlineDest);
++      if (page) {
++        return page;
++      }
++    }
++    if (typeof outlineDest === "string" && outlineDest) {
++      // outline can reference a named destination string
++      const destArray = await doc.getDestination(outlineDest);
++      const page = await destArrayToPage(doc, destArray);
++      if (page) {
++        return page;
++      }
++    }
++  } catch {
++    // ignore
++  }
++
++  return null;
++}
++
++/**
++ * Parses hash fragment for page and destination parameters.
++ * Supports:
++ * - Chrome-style: #Some%20Destination%20Name
++ * - PDF open params: #page=10 or #nameddest=Foo
++ * @private
++ */
++function parseHashJump(hash) {
++  const raw = String(hash || "").replace(/^#/, "");
++  if (!raw) {
++    return { page: null, dest: null };
++  }
++
++  // If it looks like key=value pairs, parse as params
++  if (raw.includes("=")) {
++    const hp = new URLSearchParams(raw);
++    const page = hp.get("page");
++    const dest = hp.get("nameddest") || hp.get("dest");
++    return { page, dest };
++  }
++
++  // Otherwise treat the entire fragment as a destination name
++  return { page: null, dest: decodeURIComponent(raw) };
++}
++
+ const PDFViewerApplication = {
+   initialBookmark: document.location.hash.substring(1),
+   _initializedCapability: {
+     ...Promise.withResolvers(),
+     settled: false,
+   },
++  _urlPageParam: null,
++  _urlDestParam: null,
+   appConfig: null,
+   /** @type {PDFDocumentProxy} */
+   pdfDocument: null,
+@@ -434,14 +586,14 @@ const PDFViewerApplication = {
+ 
+     const downloadManager = (this.downloadManager = new DownloadManager());
+ 
+-    const findController = (this.findController = new PDFFindController({
+-      linkService,
+-      eventBus,
+-      updateMatchesCountOnProgress:
+-        typeof PDFJSDev === "undefined"
+-          ? !window.isGECKOVIEW
+-          : !PDFJSDev.test("GECKOVIEW"),
+-    }));
++    // const findController = (this.findController = new PDFFindController({
++    //   linkService,
++    //   eventBus,
++    //   updateMatchesCountOnProgress:
++    //     typeof PDFJSDev === "undefined"
++    //       ? !window.isGECKOVIEW
++    //       : !PDFJSDev.test("GECKOVIEW"),
++    // }));
+ 
+     const pdfScriptingManager = (this.pdfScriptingManager =
+       new PDFScriptingManager({
+@@ -501,42 +653,42 @@ const PDFViewerApplication = {
+           )
+         : null;
+ 
+-    const ltr = appConfig.viewerContainer
+-      ? getComputedStyle(appConfig.viewerContainer).direction === "ltr"
+-      : true;
+-    const commentManager =
+-      AppOptions.get("enableComment") && appConfig.editCommentDialog
+-        ? new CommentManager(
+-            appConfig.editCommentDialog,
+-            {
+-              learnMoreUrl: AppOptions.get("commentLearnMoreUrl"),
+-              sidebar:
+-                appConfig.annotationEditorParams?.editorCommentsSidebar || null,
+-              sidebarResizer:
+-                appConfig.annotationEditorParams
+-                  ?.editorCommentsSidebarResizer || null,
+-              commentsList:
+-                appConfig.annotationEditorParams?.editorCommentsSidebarList ||
+-                null,
+-              commentCount:
+-                appConfig.annotationEditorParams?.editorCommentsSidebarCount ||
+-                null,
+-              sidebarTitle:
+-                appConfig.annotationEditorParams?.editorCommentsSidebarTitle ||
+-                null,
+-              closeButton:
+-                appConfig.annotationEditorParams
+-                  ?.editorCommentsSidebarCloseButton || null,
+-              commentToolbarButton:
+-                appConfig.toolbar?.editorCommentButton || null,
+-            },
+-            eventBus,
+-            linkService,
+-            overlayManager,
+-            ltr,
+-            hasForcedColors
+-          )
+-        : null;
++    // const ltr = appConfig.viewerContainer
++    //   ? getComputedStyle(appConfig.viewerContainer).direction === "ltr"
++    //   : true;
++    // const commentManager =
++    //   AppOptions.get("enableComment") && appConfig.editCommentDialog
++    //     ? new CommentManager(
++    //         appConfig.editCommentDialog,
++    //         {
++    //           learnMoreUrl: AppOptions.get("commentLearnMoreUrl"),
++    //           sidebar:
++    //             appConfig.annotationEditorParams?.editorCommentsSidebar || null,
++    //           sidebarResizer:
++    //             appConfig.annotationEditorParams
++    //               ?.editorCommentsSidebarResizer || null,
++    //           commentsList:
++    //             appConfig.annotationEditorParams?.editorCommentsSidebarList ||
++    //             null,
++    //           commentCount:
++    //             appConfig.annotationEditorParams?.editorCommentsSidebarCount ||
++    //             null,
++    //           sidebarTitle:
++    //             appConfig.annotationEditorParams?.editorCommentsSidebarTitle ||
++    //             null,
++    //           closeButton:
++    //             appConfig.annotationEditorParams
++    //               ?.editorCommentsSidebarCloseButton || null,
++    //           commentToolbarButton:
++    //             appConfig.toolbar?.editorCommentButton || null,
++    //         },
++    //         eventBus,
++    //         linkService,
++    //         overlayManager,
++    //         ltr,
++    //         hasForcedColors
++    //       )
++    //     : null;
+ 
+     const enableHWA = AppOptions.get("enableHWA"),
+       maxCanvasPixels = AppOptions.get("maxCanvasPixels"),
+@@ -550,25 +702,25 @@ const PDFViewerApplication = {
+       renderingQueue,
+       linkService,
+       downloadManager,
+-      altTextManager,
+-      commentManager,
+-      signatureManager,
+-      editorUndoBar: this.editorUndoBar,
+-      findController,
+-      scriptingManager:
+-        AppOptions.get("enableScripting") && pdfScriptingManager,
+-      l10n,
++      // altTextManager,
++      // commentManager,
++      // signatureManager,
++      // editorUndoBar: this.editorUndoBar,
++      // findController,
++      // scriptingManager:
++      //   AppOptions.get("enableScripting") && pdfScriptingManager,
++      // l10n,
+       textLayerMode: AppOptions.get("textLayerMode"),
+-      annotationMode: AppOptions.get("annotationMode"),
+-      annotationEditorMode,
+-      annotationEditorHighlightColors: AppOptions.get("highlightEditorColors"),
+-      enableHighlightFloatingButton: AppOptions.get(
+-        "enableHighlightFloatingButton"
+-      ),
+-      enableUpdatedAddImage: AppOptions.get("enableUpdatedAddImage"),
+-      enableNewAltTextWhenAddingImage: AppOptions.get(
+-        "enableNewAltTextWhenAddingImage"
+-      ),
++      // annotationMode: AppOptions.get("annotationMode"),
++      // annotationEditorMode,
++      // annotationEditorHighlightColors: AppOptions.get("highlightEditorColors"),
++      // enableHighlightFloatingButton: AppOptions.get(
++      //   "enableHighlightFloatingButton"
++      // ),
++      // enableUpdatedAddImage: AppOptions.get("enableUpdatedAddImage"),
++      // enableNewAltTextWhenAddingImage: AppOptions.get(
++      //   "enableNewAltTextWhenAddingImage"
++      // ),
+       imageResourcesPath: AppOptions.get("imageResourcesPath"),
+       enablePrintAutoRotate: AppOptions.get("enablePrintAutoRotate"),
+       maxCanvasPixels,
+@@ -723,14 +875,6 @@ const PDFViewerApplication = {
+       });
+     }
+ 
+-    if (appConfig.passwordOverlay) {
+-      this.passwordPrompt = new PasswordPrompt(
+-        appConfig.passwordOverlay,
+-        overlayManager,
+-        this.isViewerEmbedded
+-      );
+-    }
+-
+     if (appConfig.viewsManager?.outlinesView) {
+       this.pdfOutlineViewer = new PDFOutlineViewer({
+         container: appConfig.viewsManager.outlinesView,
+@@ -791,11 +935,23 @@ const PDFViewerApplication = {
+       const params = parseQueryString(queryString);
+       file = params.get("file") ?? AppOptions.get("defaultUrl");
+       try {
+-        file = new URL(file).href;
++        // Use window.location.origin as base to properly resolve relative URLs
++        file = new URL(file, window.origin).href;
+       } catch {
+         file = encodeURIComponent(file).replaceAll("%2F", "/");
+       }
+       validateFileURL(file);
++
++      // Parse page and destination parameters from query string and hash
++      const pageParam = params.get("page");
++      const destParam = params.get("dest") || params.get("nameddest");
++      const hashJump = parseHashJump(document.location.hash);
++      const effectiveDest = destParam || hashJump.dest;
++      const effectivePage = pageParam || hashJump.page;
++
++      // Store for use during document loading
++      this._urlPageParam = effectivePage ? Number(effectivePage) : null;
++      this._urlDestParam = effectiveDest || null;
+     } else if (PDFJSDev.test("MOZCENTRAL")) {
+       file = window.location.href;
+     } else if (PDFJSDev.test("CHROME")) {
+@@ -1510,7 +1666,67 @@ const PDFViewerApplication = {
+           let scrollMode = AppOptions.get("scrollModeOnLoad");
+           let spreadMode = AppOptions.get("spreadModeOnLoad");
+ 
+-          if (stored?.page && viewOnLoad !== ViewOnLoad.INITIAL) {
++          // Check for URL parameters (page or destination)
++          let urlPage = null;
++          let urlDestHash = null;
++          if (this._urlDestParam) {
++            try {
++              urlPage = await resolveDestToPage(
++                pdfDocument,
++                this._urlDestParam
++              );
++              if (!urlPage) {
++                // Destination not resolved to a page, use as named destination
++                urlDestHash = `nameddest=${encodeURIComponent(
++                  this._urlDestParam
++                )}`;
++                console.warn(
++                  `Destination not found: "${this._urlDestParam}". ` +
++                    `Will try as named destination.`
++                );
++              }
++            } catch (ex) {
++              // On error, try as named destination
++              urlDestHash = `nameddest=${encodeURIComponent(
++                this._urlDestParam
++              )}`;
++              console.warn(
++                `Error resolving destination "${this._urlDestParam}":`,
++                ex
++              );
++            }
++          } else if (this._urlPageParam) {
++            urlPage = this._urlPageParam;
++            // Clamp to valid page range
++            if (urlPage < 1) {
++              urlPage = 1;
++            }
++            if (urlPage > pdfDocument.numPages) {
++              urlPage = pdfDocument.numPages;
++            }
++          }
++
++          // URL parameters take precedence over stored view and initialBookmark
++          if (urlPage) {
++            hash = `page=${urlPage}`;
++            if (zoom) {
++              hash += `&zoom=${zoom}`;
++            }
++            // Clear initialBookmark since we're using URL parameter
++            if (this._urlDestParam || this._urlPageParam) {
++              this.initialBookmark = null;
++            }
++          } else if (urlDestHash) {
++            // Use named destination in hash
++            hash = urlDestHash;
++            if (zoom) {
++              hash += `&zoom=${zoom}`;
++            }
++            // Clear initialBookmark since we're using URL parameter
++            if (this._urlDestParam) {
++              this.initialBookmark = null;
++            }
++          } else if (stored?.page && viewOnLoad !== ViewOnLoad.INITIAL) {
+             hash =
+               `page=${stored.page}&zoom=${zoom || stored.zoom},` +
+               `${stored.scrollLeft},${stored.scrollTop}`;
+@@ -1551,6 +1767,10 @@ const PDFViewerApplication = {
+           });
+           this.eventBus.dispatch("documentinit", { source: this });
+ 
++          // Clear URL parameters after use
++          this._urlPageParam = null;
++          this._urlDestParam = null;
++
+           // For documents with different page sizes, once all pages are
+           // resolved, ensure that the correct location becomes visible on load.
+           // (To reduce the risk, in very large and/or slow loading documents,
+@@ -2588,10 +2808,10 @@ function onUpdateViewarea({ location }) {
+         // Unable to write to storage.
+       });
+   }
+-  if (this.appConfig.secondaryToolbar) {
+-    this.appConfig.secondaryToolbar.viewBookmarkButton.href =
+-      this.pdfLinkService.getAnchorUrl(location.pdfOpenParams);
+-  }
++  // if (this.appConfig.secondaryToolbar) {
++  //   this.appConfig.secondaryToolbar.viewBookmarkButton.href =
++  //     this.pdfLinkService.getAnchorUrl(location.pdfOpenParams);
++  // }
+ }
+ 
+ function onViewerModesChanged(name, evt) {
+diff --git a/web/app_options.js b/web/app_options.js
+index 4e9901086..b1aed69ae 100644
+--- a/web/app_options.js
++++ b/web/app_options.js
+@@ -551,7 +551,7 @@ if (typeof PDFJSDev === "undefined" || !PDFJSDev.test("MOZCENTRAL")) {
+     value:
+       typeof PDFJSDev !== "undefined" && PDFJSDev.test("CHROME")
+         ? ""
+-        : "compressed.tracemonkey-pldi-09.pdf",
++        : "web/compressed.tracemonkey-pldi-09.pdf",
+     kind: OptionKind.VIEWER,
+   };
+   defaultOptions.sandboxBundleSrc = {
+diff --git a/web/pdf_page_view.js b/web/pdf_page_view.js
+index 15968a8f2..d42b27333 100644
+--- a/web/pdf_page_view.js
++++ b/web/pdf_page_view.js
+@@ -26,7 +26,6 @@
+ 
+ import {
+   AbortException,
+-  AnnotationMode,
+   OutputScale,
+   PixelsPerInch,
+   setLayerDimensions,
+@@ -40,12 +39,9 @@ import {
+   RenderingStates,
+   TextLayerMode,
+ } from "./ui_utils.js";
+-import { AnnotationEditorLayerBuilder } from "./annotation_editor_layer_builder.js";
+-import { AnnotationLayerBuilder } from "./annotation_layer_builder.js";
+ import { AppOptions } from "./app_options.js";
+ import { Autolinker } from "./autolinker.js";
+ import { BasePDFPageView } from "./base_pdf_page_view.js";
+-import { DrawLayerBuilder } from "./draw_layer_builder.js";
+ import { GenericL10n } from "web-null_l10n";
+ import { PDFPageDetailView } from "./pdf_page_detail_view.js";
+ import { SimpleLinkService } from "./pdf_link_service.js";
+@@ -110,8 +106,6 @@ const DEFAULT_LAYER_PROPERTIES =
+   typeof PDFJSDev === "undefined" || !PDFJSDev.test("COMPONENTS")
+     ? null
+     : {
+-        annotationEditorUIManager: null,
+-        annotationStorage: null,
+         downloadManager: null,
+         enableScripting: false,
+         fieldObjectsPromise: null,
+@@ -125,8 +119,6 @@ const DEFAULT_LAYER_PROPERTIES =
+ const LAYERS_ORDER = new Map([
+   ["canvasWrapper", 0],
+   ["textLayer", 1],
+-  ["annotationLayer", 2],
+-  ["annotationEditorLayer", 3],
+   ["xfaLayer", 3],
+ ]);
+ 
+@@ -134,14 +126,8 @@ const LAYERS_ORDER = new Map([
+  * @implements {IRenderableView}
+  */
+ class PDFPageView extends BasePDFPageView {
+-  #annotationMode = AnnotationMode.ENABLE_FORMS;
+-
+   #canvasWrapper = null;
+ 
+-  #commentManager = null;
+-
+-  #enableAutoLinking = true;
+-
+   #hasRestrictedScaling = false;
+ 
+   #isEditing = false;
+@@ -191,8 +177,6 @@ class PDFPageView extends BasePDFPageView {
+     this._optionalContentConfigPromise =
+       options.optionalContentConfigPromise || null;
+     this.#textLayerMode = options.textLayerMode ?? TextLayerMode.ENABLE;
+-    this.#annotationMode =
+-      options.annotationMode ?? AnnotationMode.ENABLE_FORMS;
+     this.imageResourcesPath = options.imageResourcesPath || "";
+     this.enableDetailCanvas = options.enableDetailCanvas ?? true;
+     this.maxCanvasPixels =
+@@ -200,8 +184,6 @@ class PDFPageView extends BasePDFPageView {
+     this.maxCanvasDim = options.maxCanvasDim || AppOptions.get("maxCanvasDim");
+     this.capCanvasAreaFactor =
+       options.capCanvasAreaFactor ?? AppOptions.get("capCanvasAreaFactor");
+-    this.#enableAutoLinking = options.enableAutoLinking !== false;
+-    this.#commentManager = options.commentManager || null;
+ 
+     this.l10n = options.l10n;
+     if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
+@@ -213,10 +195,6 @@ class PDFPageView extends BasePDFPageView {
+       this._container = container;
+     }
+ 
+-    this._annotationCanvasMap = null;
+-
+-    this.annotationLayer = null;
+-    this.annotationEditorLayer = null;
+     this.textLayer = null;
+     this.xfaLayer = null;
+     this.structTreeLayer = null;
+@@ -364,9 +342,9 @@ class PDFPageView extends BasePDFPageView {
+     this.pdfPage?.cleanup();
+   }
+ 
+-  hasEditableAnnotations() {
+-    return !!this.annotationLayer?.hasEditableAnnotations();
+-  }
++  // hasEditableAnnotations() {
++  //   return !!this.annotationLayer?.hasEditableAnnotations();
++  // }
+ 
+   get _textHighlighter() {
+     return shadow(
+@@ -388,37 +366,6 @@ class PDFPageView extends BasePDFPageView {
+     });
+   }
+ 
+-  async #renderAnnotationLayer() {
+-    let error = null;
+-    try {
+-      await this.annotationLayer.render({
+-        viewport: this.viewport,
+-        intent: "display",
+-        structTreeLayer: this.structTreeLayer,
+-      });
+-    } catch (ex) {
+-      console.error("#renderAnnotationLayer:", ex);
+-      error = ex;
+-    } finally {
+-      this.#dispatchLayerRendered("annotationlayerrendered", error);
+-    }
+-  }
+-
+-  async #renderAnnotationEditorLayer() {
+-    let error = null;
+-    try {
+-      await this.annotationEditorLayer.render({
+-        viewport: this.viewport,
+-        intent: "display",
+-      });
+-    } catch (ex) {
+-      console.error("#renderAnnotationEditorLayer:", ex);
+-      error = ex;
+-    } finally {
+-      this.#dispatchLayerRendered("annotationeditorlayerrendered", error);
+-    }
+-  }
+-
+   async #renderDrawLayer() {
+     try {
+       await this.drawLayer.render({
+@@ -889,15 +836,15 @@ class PDFPageView extends BasePDFPageView {
+       }
+     }
+ 
+-    if (redrawAnnotationLayer && this.annotationLayer) {
+-      this.#renderAnnotationLayer();
+-    }
+-    if (redrawAnnotationEditorLayer && this.annotationEditorLayer) {
+-      if (this.drawLayer) {
+-        this.#renderDrawLayer();
+-      }
+-      this.#renderAnnotationEditorLayer();
+-    }
++    // if (redrawAnnotationLayer && this.annotationLayer) {
++      // this.#renderAnnotationLayer();
++    // }
++    // if (redrawAnnotationEditorLayer && this.annotationEditorLayer) {
++    //   if (this.drawLayer) {
++    //     // this.#renderDrawLayer();
++    //   }
++    //   // this.#renderAnnotationEditorLayer();
++    // }
+     if (redrawXfaLayer && this.xfaLayer) {
+       this.#renderXfaLayer();
+     }
+@@ -941,9 +888,7 @@ class PDFPageView extends BasePDFPageView {
+       canvas,
+       transform,
+       viewport: this.viewport,
+-      annotationMode: this.#annotationMode,
+       optionalContentConfigPromise: this._optionalContentConfigPromise,
+-      annotationCanvasMap: this._annotationCanvasMap,
+       pageColors: this.pageColors,
+       isEditing: this.#isEditing,
+       recordOperations,
+@@ -988,43 +933,6 @@ class PDFPageView extends BasePDFPageView {
+       });
+     }
+ 
+-    if (
+-      !this.annotationLayer &&
+-      this.#annotationMode !== AnnotationMode.DISABLE
+-    ) {
+-      const {
+-        annotationStorage,
+-        annotationEditorUIManager,
+-        downloadManager,
+-        enableComment,
+-        enableScripting,
+-        fieldObjectsPromise,
+-        hasJSActionsPromise,
+-        linkService,
+-      } = this.#layerProperties;
+-
+-      this._annotationCanvasMap ||= new Map();
+-      this.annotationLayer = new AnnotationLayerBuilder({
+-        pdfPage,
+-        annotationStorage,
+-        imageResourcesPath: this.imageResourcesPath,
+-        renderForms: this.#annotationMode === AnnotationMode.ENABLE_FORMS,
+-        linkService,
+-        downloadManager,
+-        enableComment,
+-        enableScripting,
+-        hasJSActionsPromise,
+-        fieldObjectsPromise,
+-        annotationCanvasMap: this._annotationCanvasMap,
+-        accessibilityManager: this._accessibilityManager,
+-        annotationEditorUIManager,
+-        commentManager: this.#commentManager,
+-        onAppend: annotationLayerDiv => {
+-          this.#addLayer(annotationLayerDiv, "annotationLayer");
+-        },
+-      });
+-    }
+-
+     const { width, height } = viewport;
+     this.#originalViewport = viewport;
+ 
+@@ -1102,45 +1010,6 @@ class PDFPageView extends BasePDFPageView {
+       );
+ 
+       const textLayerPromise = this.#renderTextLayer();
+-
+-      if (this.annotationLayer) {
+-        await this.#renderAnnotationLayer();
+-
+-        if (this.#enableAutoLinking && this.annotationLayer && this.textLayer) {
+-          await this.#injectLinkAnnotations(textLayerPromise);
+-        }
+-      }
+-
+-      const { annotationEditorUIManager } = this.#layerProperties;
+-
+-      if (!annotationEditorUIManager) {
+-        return;
+-      }
+-      this.drawLayer ||= new DrawLayerBuilder({
+-        pageIndex: this.id,
+-      });
+-      await this.#renderDrawLayer();
+-      this.drawLayer.setParent(canvasWrapper);
+-
+-      if (
+-        this.annotationLayer ||
+-        this.#annotationMode === AnnotationMode.DISABLE
+-      ) {
+-        this.annotationEditorLayer ||= new AnnotationEditorLayerBuilder({
+-          uiManager: annotationEditorUIManager,
+-          pdfPage,
+-          l10n,
+-          structTreeLayer: this.structTreeLayer,
+-          accessibilityManager: this._accessibilityManager,
+-          annotationLayer: this.annotationLayer?.annotationLayer,
+-          textLayer: this.textLayer,
+-          drawLayer: this.drawLayer.getDrawLayer(),
+-          onAppend: annotationEditorLayerDiv => {
+-            this.#addLayer(annotationEditorLayerDiv, "annotationEditorLayer");
+-          },
+-        });
+-        this.#renderAnnotationEditorLayer();
+-      }
+     });
+ 
+     if (pdfPage.isPureXfa) {
+diff --git a/web/secondary_toolbar.js b/web/secondary_toolbar.js
+index 919b17b21..3e1736a8f 100644
+--- a/web/secondary_toolbar.js
++++ b/web/secondary_toolbar.js
+@@ -73,54 +73,6 @@ class SecondaryToolbar {
+       { element: options.printButton, eventName: "print", close: true },
+       { element: options.downloadButton, eventName: "download", close: true },
+       { element: options.viewBookmarkButton, eventName: null, close: true },
+-      { element: options.firstPageButton, eventName: "firstpage", close: true },
+-      { element: options.lastPageButton, eventName: "lastpage", close: true },
+-      {
+-        element: options.pageRotateCwButton,
+-        eventName: "rotatecw",
+-        close: false,
+-      },
+-      {
+-        element: options.pageRotateCcwButton,
+-        eventName: "rotateccw",
+-        close: false,
+-      },
+-      {
+-        element: options.cursorSelectToolButton,
+-        eventName: "switchcursortool",
+-        eventDetails: { tool: CursorTool.SELECT },
+-        close: true,
+-      },
+-      {
+-        element: options.cursorHandToolButton,
+-        eventName: "switchcursortool",
+-        eventDetails: { tool: CursorTool.HAND },
+-        close: true,
+-      },
+-      {
+-        element: options.scrollPageButton,
+-        eventName: "switchscrollmode",
+-        eventDetails: { mode: ScrollMode.PAGE },
+-        close: true,
+-      },
+-      {
+-        element: options.scrollVerticalButton,
+-        eventName: "switchscrollmode",
+-        eventDetails: { mode: ScrollMode.VERTICAL },
+-        close: true,
+-      },
+-      {
+-        element: options.scrollHorizontalButton,
+-        eventName: "switchscrollmode",
+-        eventDetails: { mode: ScrollMode.HORIZONTAL },
+-        close: true,
+-      },
+-      {
+-        element: options.scrollWrappedButton,
+-        eventName: "switchscrollmode",
+-        eventDetails: { mode: ScrollMode.WRAPPED },
+-        close: true,
+-      },
+       {
+         element: options.spreadNoneButton,
+         eventName: "switchspreadmode",
+@@ -139,24 +91,17 @@ class SecondaryToolbar {
+         eventDetails: { mode: SpreadMode.EVEN },
+         close: true,
+       },
+-      {
+-        element: options.imageAltTextSettingsButton,
+-        eventName: "imagealttextsettings",
+-        close: true,
+-      },
++      // {
++      //   element: options.imageAltTextSettingsButton,
++      //   eventName: "imagealttextsettings",
++      //   close: true,
++      // },
+       {
+         element: options.documentPropertiesButton,
+         eventName: "documentproperties",
+         close: true,
+       },
+     ];
+-    if (typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")) {
+-      buttons.push({
+-        element: options.openFileButton,
+-        eventName: "openfile",
+-        close: true,
+-      });
+-    }
+ 
+     this.eventBus = eventBus;
+     this.opened = false;
+@@ -177,39 +122,21 @@ class SecondaryToolbar {
+ 
+   setPageNumber(pageNumber) {
+     this.pageNumber = pageNumber;
+-    this.#updateUIState();
+   }
+ 
+   setPagesCount(pagesCount) {
+     this.pagesCount = pagesCount;
+-    this.#updateUIState();
+   }
+ 
+   reset() {
+     this.pageNumber = 0;
+     this.pagesCount = 0;
+-    this.#updateUIState();
+ 
+     // Reset the Scroll/Spread buttons too, since they're document specific.
+     this.eventBus.dispatch("switchcursortool", { source: this, reset: true });
+-    this.#scrollModeChanged({ mode: ScrollMode.VERTICAL });
+     this.#spreadModeChanged({ mode: SpreadMode.NONE });
+   }
+ 
+-  #updateUIState() {
+-    const {
+-      firstPageButton,
+-      lastPageButton,
+-      pageRotateCwButton,
+-      pageRotateCcwButton,
+-    } = this.#opts;
+-
+-    firstPageButton.disabled = this.pageNumber <= 1;
+-    lastPageButton.disabled = this.pageNumber >= this.pagesCount;
+-    pageRotateCwButton.disabled = this.pagesCount === 0;
+-    pageRotateCcwButton.disabled = this.pagesCount === 0;
+-  }
+-
+   #bindListeners(buttons) {
+     const { eventBus } = this;
+     const { toggleButton } = this.#opts;
+@@ -218,6 +145,9 @@ class SecondaryToolbar {
+ 
+     // All items within the secondary toolbar.
+     for (const { element, eventName, close, eventDetails } of buttons) {
++      if (!element) {
++        continue;
++      }
+       element.addEventListener("click", evt => {
+         if (eventName !== null) {
+           eventBus.dispatch(eventName, { source: this, ...eventDetails });
+@@ -235,60 +165,14 @@ class SecondaryToolbar {
+       });
+     }
+ 
+-    eventBus._on("cursortoolchanged", this.#cursorToolChanged.bind(this));
+-    eventBus._on("scrollmodechanged", this.#scrollModeChanged.bind(this));
+     eventBus._on("spreadmodechanged", this.#spreadModeChanged.bind(this));
+   }
+ 
+-  #cursorToolChanged({ tool, disabled }) {
+-    const { cursorSelectToolButton, cursorHandToolButton } = this.#opts;
+-
+-    toggleCheckedBtn(cursorSelectToolButton, tool === CursorTool.SELECT);
+-    toggleCheckedBtn(cursorHandToolButton, tool === CursorTool.HAND);
+-
+-    cursorSelectToolButton.disabled = disabled;
+-    cursorHandToolButton.disabled = disabled;
+-  }
+-
+-  #scrollModeChanged({ mode }) {
+-    const {
+-      scrollPageButton,
+-      scrollVerticalButton,
+-      scrollHorizontalButton,
+-      scrollWrappedButton,
+-      spreadNoneButton,
+-      spreadOddButton,
+-      spreadEvenButton,
+-    } = this.#opts;
+-
+-    toggleCheckedBtn(scrollPageButton, mode === ScrollMode.PAGE);
+-    toggleCheckedBtn(scrollVerticalButton, mode === ScrollMode.VERTICAL);
+-    toggleCheckedBtn(scrollHorizontalButton, mode === ScrollMode.HORIZONTAL);
+-    toggleCheckedBtn(scrollWrappedButton, mode === ScrollMode.WRAPPED);
+-
+-    // Permanently *disable* the Scroll buttons when PAGE-scrolling is being
+-    // enforced for *very* long/large documents; please see the `BaseViewer`.
+-    const forceScrollModePage =
+-      this.pagesCount > PagesCountLimit.FORCE_SCROLL_MODE_PAGE;
+-    scrollPageButton.disabled = forceScrollModePage;
+-    scrollVerticalButton.disabled = forceScrollModePage;
+-    scrollHorizontalButton.disabled = forceScrollModePage;
+-    scrollWrappedButton.disabled = forceScrollModePage;
+-
+-    // Temporarily *disable* the Spread buttons when horizontal scrolling is
+-    // enabled, since the non-default Spread modes doesn't affect the layout.
+-    const isHorizontal = mode === ScrollMode.HORIZONTAL;
+-    spreadNoneButton.disabled = isHorizontal;
+-    spreadOddButton.disabled = isHorizontal;
+-    spreadEvenButton.disabled = isHorizontal;
+-  }
+-
+   #spreadModeChanged({ mode }) {
+-    const { spreadNoneButton, spreadOddButton, spreadEvenButton } = this.#opts;
++    const { spreadNoneButton, spreadOddButton } = this.#opts;
+ 
+     toggleCheckedBtn(spreadNoneButton, mode === SpreadMode.NONE);
+     toggleCheckedBtn(spreadOddButton, mode === SpreadMode.ODD);
+-    toggleCheckedBtn(spreadEvenButton, mode === SpreadMode.EVEN);
+   }
+ 
+   open() {
+diff --git a/web/toolbar.js b/web/toolbar.js
+index 95639af9a..5c5df3bab 100644
+--- a/web/toolbar.js
++++ b/web/toolbar.js
+@@ -67,82 +67,82 @@ class Toolbar {
+       { element: options.zoomOut, eventName: "zoomout" },
+       { element: options.print, eventName: "print" },
+       { element: options.download, eventName: "download" },
+-      {
+-        element: options.editorCommentButton,
+-        eventName: "switchannotationeditormode",
+-        eventDetails: {
+-          get mode() {
+-            const { classList } = options.editorCommentButton;
+-            return classList.contains("toggled")
+-              ? AnnotationEditorType.NONE
+-              : AnnotationEditorType.POPUP;
+-          },
+-        },
+-      },
+-      {
+-        element: options.editorFreeTextButton,
+-        eventName: "switchannotationeditormode",
+-        eventDetails: {
+-          get mode() {
+-            const { classList } = options.editorFreeTextButton;
+-            return classList.contains("toggled")
+-              ? AnnotationEditorType.NONE
+-              : AnnotationEditorType.FREETEXT;
+-          },
+-        },
+-      },
+-      {
+-        element: options.editorHighlightButton,
+-        eventName: "switchannotationeditormode",
+-        eventDetails: {
+-          get mode() {
+-            const { classList } = options.editorHighlightButton;
+-            return classList.contains("toggled")
+-              ? AnnotationEditorType.NONE
+-              : AnnotationEditorType.HIGHLIGHT;
+-          },
+-        },
+-      },
+-      {
+-        element: options.editorInkButton,
+-        eventName: "switchannotationeditormode",
+-        eventDetails: {
+-          get mode() {
+-            const { classList } = options.editorInkButton;
+-            return classList.contains("toggled")
+-              ? AnnotationEditorType.NONE
+-              : AnnotationEditorType.INK;
+-          },
+-        },
+-      },
+-      {
+-        element: options.editorStampButton,
+-        eventName: "switchannotationeditormode",
+-        eventDetails: {
+-          get mode() {
+-            const { classList } = options.editorStampButton;
+-            return classList.contains("toggled")
+-              ? AnnotationEditorType.NONE
+-              : AnnotationEditorType.STAMP;
+-          },
+-        },
+-        telemetry: {
+-          type: "editing",
+-          data: { action: "pdfjs.image.icon_click" },
+-        },
+-      },
+-      {
+-        element: options.editorSignatureButton,
+-        eventName: "switchannotationeditormode",
+-        eventDetails: {
+-          get mode() {
+-            const { classList } = options.editorSignatureButton;
+-            return classList.contains("toggled")
+-              ? AnnotationEditorType.NONE
+-              : AnnotationEditorType.SIGNATURE;
+-          },
+-        },
+-      },
++      // {
++      //   element: options.editorCommentButton,
++      //   eventName: "switchannotationeditormode",
++      //   eventDetails: {
++      //     get mode() {
++      //       const { classList } = options.editorCommentButton;
++      //       return classList.contains("toggled")
++      //         ? AnnotationEditorType.NONE
++      //         : AnnotationEditorType.POPUP;
++      //     },
++      //   },
++      // },
++      // {
++      //   element: options.editorFreeTextButton,
++      //   eventName: "switchannotationeditormode",
++      //   eventDetails: {
++      //     get mode() {
++      //       const { classList } = options.editorFreeTextButton;
++      //       return classList.contains("toggled")
++      //         ? AnnotationEditorType.NONE
++      //         : AnnotationEditorType.FREETEXT;
++      //     },
++      //   },
++      // },
++      // {
++      //   element: options.editorHighlightButton,
++      //   eventName: "switchannotationeditormode",
++      //   eventDetails: {
++      //     get mode() {
++      //       const { classList } = options.editorHighlightButton;
++      //       return classList.contains("toggled")
++      //         ? AnnotationEditorType.NONE
++      //         : AnnotationEditorType.HIGHLIGHT;
++      //     },
++      //   },
++      // },
++      // {
++      //   element: options.editorInkButton,
++      //   eventName: "switchannotationeditormode",
++      //   eventDetails: {
++      //     get mode() {
++      //       const { classList } = options.editorInkButton;
++      //       return classList.contains("toggled")
++      //         ? AnnotationEditorType.NONE
++      //         : AnnotationEditorType.INK;
++      //     },
++      //   },
++      // },
++      // {
++      //   element: options.editorStampButton,
++      //   eventName: "switchannotationeditormode",
++      //   eventDetails: {
++      //     get mode() {
++      //       const { classList } = options.editorStampButton;
++      //       return classList.contains("toggled")
++      //         ? AnnotationEditorType.NONE
++      //         : AnnotationEditorType.STAMP;
++      //     },
++      //   },
++      //   telemetry: {
++      //     type: "editing",
++      //     data: { action: "pdfjs.image.icon_click" },
++      //   },
++      // },
++      // {
++      //   element: options.editorSignatureButton,
++      //   eventName: "switchannotationeditormode",
++      //   eventDetails: {
++      //     get mode() {
++      //       const { classList } = options.editorSignatureButton;
++      //       return classList.contains("toggled")
++      //         ? AnnotationEditorType.NONE
++      //         : AnnotationEditorType.SIGNATURE;
++      //     },
++      //   },
++      // },
+     ];
+ 
+     // Bind the event listeners for click and various other actions.
+@@ -195,7 +195,7 @@ class Toolbar {
+     this.updateLoadingIndicatorState();
+ 
+     // Reset the Editor buttons too, since they're document specific.
+-    this.#editorModeChanged({ mode: AnnotationEditorType.DISABLE });
++    // this.#editorModeChanged({ mode: AnnotationEditorType.DISABLE });
+   }
+ 
+   #bindListeners(buttons) {
+@@ -262,17 +262,17 @@ class Toolbar {
+     // Suppress context menus for some controls.
+     scaleSelect.oncontextmenu = noContextMenu;
+ 
+-    eventBus._on(
+-      "annotationeditormodechanged",
+-      this.#editorModeChanged.bind(this)
+-    );
+-    eventBus._on("showannotationeditorui", ({ mode }) => {
+-      switch (mode) {
+-        case AnnotationEditorType.HIGHLIGHT:
+-          editorHighlightButton.click();
+-          break;
+-      }
+-    });
++    // eventBus._on(
++    //   "annotationeditormodechanged",
++    //   this.#editorModeChanged.bind(this)
++    // );
++    // eventBus._on("showannotationeditorui", ({ mode }) => {
++    //   switch (mode) {
++    //     case AnnotationEditorType.HIGHLIGHT:
++    //       editorHighlightButton.click();
++    //       break;
++    //   }
++    // });
+     eventBus._on("toolbardensity", this.#updateToolbarDensity.bind(this));
+ 
+     if (editorHighlightColorPicker) {
+@@ -288,61 +288,61 @@ class Toolbar {
+     }
+   }
+ 
+-  #editorModeChanged({ mode }) {
+-    const {
+-      editorCommentButton,
+-      editorCommentParamsToolbar,
+-      editorFreeTextButton,
+-      editorFreeTextParamsToolbar,
+-      editorHighlightButton,
+-      editorHighlightParamsToolbar,
+-      editorInkButton,
+-      editorInkParamsToolbar,
+-      editorStampButton,
+-      editorStampParamsToolbar,
+-      editorSignatureButton,
+-      editorSignatureParamsToolbar,
+-    } = this.#opts;
+-
+-    toggleExpandedBtn(
+-      editorCommentButton,
+-      mode === AnnotationEditorType.POPUP,
+-      editorCommentParamsToolbar
+-    );
+-    toggleExpandedBtn(
+-      editorFreeTextButton,
+-      mode === AnnotationEditorType.FREETEXT,
+-      editorFreeTextParamsToolbar
+-    );
+-    toggleExpandedBtn(
+-      editorHighlightButton,
+-      mode === AnnotationEditorType.HIGHLIGHT,
+-      editorHighlightParamsToolbar
+-    );
+-    toggleExpandedBtn(
+-      editorInkButton,
+-      mode === AnnotationEditorType.INK,
+-      editorInkParamsToolbar
+-    );
+-    toggleExpandedBtn(
+-      editorStampButton,
+-      mode === AnnotationEditorType.STAMP,
+-      editorStampParamsToolbar
+-    );
+-    toggleExpandedBtn(
+-      editorSignatureButton,
+-      mode === AnnotationEditorType.SIGNATURE,
+-      editorSignatureParamsToolbar
+-    );
+-
+-    editorCommentButton.disabled =
+-      editorFreeTextButton.disabled =
+-      editorHighlightButton.disabled =
+-      editorInkButton.disabled =
+-      editorStampButton.disabled =
+-      editorSignatureButton.disabled =
+-        mode === AnnotationEditorType.DISABLE;
+-  }
++  // #editorModeChanged({ mode }) {
++  //   const {
++  //     editorCommentButton,
++  //     editorCommentParamsToolbar,
++  //     editorFreeTextButton,
++  //     editorFreeTextParamsToolbar,
++  //     editorHighlightButton,
++  //     editorHighlightParamsToolbar,
++  //     editorInkButton,
++  //     editorInkParamsToolbar,
++  //     editorStampButton,
++  //     editorStampParamsToolbar,
++  //     editorSignatureButton,
++  //     editorSignatureParamsToolbar,
++  //   } = this.#opts;
++
++  //   toggleExpandedBtn(
++  //     editorCommentButton,
++  //     mode === AnnotationEditorType.POPUP,
++  //     editorCommentParamsToolbar
++  //   );
++  //   toggleExpandedBtn(
++  //     editorFreeTextButton,
++  //     mode === AnnotationEditorType.FREETEXT,
++  //     editorFreeTextParamsToolbar
++  //   );
++  //   toggleExpandedBtn(
++  //     editorHighlightButton,
++  //     mode === AnnotationEditorType.HIGHLIGHT,
++  //     editorHighlightParamsToolbar
++  //   );
++  //   toggleExpandedBtn(
++  //     editorInkButton,
++  //     mode === AnnotationEditorType.INK,
++  //     editorInkParamsToolbar
++  //   );
++  //   toggleExpandedBtn(
++  //     editorStampButton,
++  //     mode === AnnotationEditorType.STAMP,
++  //     editorStampParamsToolbar
++  //   );
++  //   toggleExpandedBtn(
++  //     editorSignatureButton,
++  //     mode === AnnotationEditorType.SIGNATURE,
++  //     editorSignatureParamsToolbar
++  //   );
++
++  //   editorCommentButton.disabled =
++  //     editorFreeTextButton.disabled =
++  //     editorHighlightButton.disabled =
++  //     editorInkButton.disabled =
++  //     editorStampButton.disabled =
++  //     editorSignatureButton.disabled =
++  //       mode === AnnotationEditorType.DISABLE;
++  // }
+ 
+   #updateUIState(resetNumPages = false) {
+     const { pageNumber, pagesCount, pageScaleValue, pageScale } = this;
+diff --git a/web/viewer.html b/web/viewer.html
+index ac741b298..25aa20b50 100644
+--- a/web/viewer.html
++++ b/web/viewer.html
+@@ -70,24 +70,17 @@ See https://github.com/adobe-type-tools/cmap-resources
+           "display-node_stream": "../src/display/stubs.js",
+           "display-node_utils": "../src/display/stubs.js",
+ 
+-          "web-alt_text_manager": "./alt_text_manager.js",
+-          "web-annotation_editor_params": "./annotation_editor_params.js",
+           "web-download_manager": "./download_manager.js",
+           "web-external_services": "./genericcom.js",
+-          "web-new_alt_text_manager": "./new_alt_text_manager.js",
+           "web-null_l10n": "./genericl10n.js",
+-          "web-pdf_attachment_viewer": "./pdf_attachment_viewer.js",
+           "web-pdf_cursor_tools": "./pdf_cursor_tools.js",
+           "web-pdf_document_properties": "./pdf_document_properties.js",
+-          "web-pdf_find_bar": "./pdf_find_bar.js",
+-          "web-pdf_layer_viewer": "./pdf_layer_viewer.js",
+           "web-pdf_outline_viewer": "./pdf_outline_viewer.js",
+           "web-pdf_presentation_mode": "./pdf_presentation_mode.js",
+           "web-pdf_thumbnail_viewer": "./pdf_thumbnail_viewer.js",
+           "web-preferences": "./genericcom.js",
+           "web-print_service": "./pdf_print_service.js",
+           "web-secondary_toolbar": "./secondary_toolbar.js",
+-          "web-signature_manager": "./signature_manager.js",
+           "web-toolbar": "./toolbar.js",
+           "web-views_manager": "./views_manager.js"
+         }
+@@ -152,16 +145,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+                               <span data-l10n-id="pdfjs-views-manager-outlines-option-label"></span>
+                             </button>
+                           </li>
+-                          <li>
+-                            <button id="attachmentsViewMenu" role="option" type="button" tabindex="-1">
+-                              <span data-l10n-id="pdfjs-views-manager-attachments-option-label"></span>
+-                            </button>
+-                          </li>
+-                          <li>
+-                            <button id="layersViewMenu" role="option" type="button" tabindex="-1">
+-                              <span data-l10n-id="pdfjs-views-manager-layers-option-label"></span>
+-                            </button>
+-                          </li>
+                         </menu>
+                       </div>
+                       <span id="viewsManagerHeaderLabel" class="viewsManagerLabel"></span>
+@@ -281,63 +264,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+                 </div>
+                 <!-- sidebarContainer -->
+ 
+-                <div class="toolbarButtonSpacer"></div>
+-                <div class="toolbarButtonWithContainer">
+-                  <button
+-                    id="viewFindButton"
+-                    class="toolbarButton"
+-                    type="button"
+-                    tabindex="0"
+-                    data-l10n-id="pdfjs-findbar-button"
+-                    aria-expanded="false"
+-                    aria-controls="findbar"
+-                  >
+-                    <span data-l10n-id="pdfjs-findbar-button-label"></span>
+-                  </button>
+-                  <div class="hidden doorHanger toolbarHorizontalGroup" id="findbar">
+-                    <div id="findInputContainer" class="toolbarHorizontalGroup">
+-                      <span class="loadingInput end toolbarHorizontalGroup">
+-                        <input id="findInput" class="toolbarField" tabindex="0" data-l10n-id="pdfjs-find-input" aria-invalid="false" />
+-                      </span>
+-                      <div class="toolbarHorizontalGroup">
+-                        <button id="findPreviousButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-find-previous-button">
+-                          <span data-l10n-id="pdfjs-find-previous-button-label"></span>
+-                        </button>
+-                        <div class="splitToolbarButtonSeparator"></div>
+-                        <button id="findNextButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-find-next-button">
+-                          <span data-l10n-id="pdfjs-find-next-button-label"></span>
+-                        </button>
+-                      </div>
+-                    </div>
+-
+-                    <div id="findbarOptionsOneContainer" class="toolbarHorizontalGroup">
+-                      <div class="toggleButton toolbarLabel">
+-                        <input type="checkbox" id="findHighlightAll" tabindex="0" />
+-                        <label for="findHighlightAll" data-l10n-id="pdfjs-find-highlight-checkbox"></label>
+-                      </div>
+-                      <div class="toggleButton toolbarLabel">
+-                        <input type="checkbox" id="findMatchCase" tabindex="0" />
+-                        <label for="findMatchCase" data-l10n-id="pdfjs-find-match-case-checkbox-label"></label>
+-                      </div>
+-                    </div>
+-                    <div id="findbarOptionsTwoContainer" class="toolbarHorizontalGroup">
+-                      <div class="toggleButton toolbarLabel">
+-                        <input type="checkbox" id="findMatchDiacritics" tabindex="0" />
+-                        <label for="findMatchDiacritics" data-l10n-id="pdfjs-find-match-diacritics-checkbox-label"></label>
+-                      </div>
+-                      <div class="toggleButton toolbarLabel">
+-                        <input type="checkbox" id="findEntireWord" tabindex="0" />
+-                        <label for="findEntireWord" data-l10n-id="pdfjs-find-entire-word-checkbox-label"></label>
+-                      </div>
+-                    </div>
+-
+-                    <div id="findbarMessageContainer" class="toolbarHorizontalGroup" aria-live="polite">
+-                      <span id="findResultsCount" class="toolbarLabel"></span>
+-                      <span id="findMsg" class="toolbarLabel"></span>
+-                    </div>
+-                  </div>
+-                  <!-- findbar -->
+-                </div>
+                 <div class="toolbarHorizontalGroup hiddenSmallView">
+                   <button class="toolbarButton" type="button" id="previous" tabindex="0" data-l10n-id="pdfjs-previous-button">
+                     <span data-l10n-id="pdfjs-previous-button-label"></span>
+@@ -399,213 +325,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+                 </span>
+               </div>
+               <div id="toolbarViewerRight" class="toolbarHorizontalGroup">
+-                <div id="editorModeButtons" class="toolbarHorizontalGroup">
+-                  <div id="editorComment" class="toolbarButtonWithContainer" hidden="true">
+-                    <button
+-                      id="editorCommentButton"
+-                      class="toolbarButton"
+-                      type="button"
+-                      tabindex="0"
+-                      disabled="disabled"
+-                      aria-expanded="false"
+-                      aria-haspopup="true"
+-                      aria-controls="editorCommentParamsToolbar"
+-                      data-l10n-id="pdfjs-editor-comment-button"
+-                    >
+-                      <span data-l10n-id="pdfjs-editor-comment-button-label"></span>
+-                    </button>
+-                    <div class="editorParamsToolbar hidden menu" id="editorCommentParamsToolbar">
+-                      <div id="editorCommentsSidebar" class="menuContainer comment sidebar" role="landmark" aria-labelledby="editorCommentsSidebarHeader">
+-                        <div id="editorCommentsSidebarResizer" class="sidebarResizer" role="separator" aria-controls="editorCommentsSidebar" tabindex="0"></div>
+-                        <div id="editorCommentsSidebarHeader" role="heading" aria-level="2">
+-                          <span class="commentCount">
+-                            <span id="editorCommentsSidebarTitle" data-l10n-id="pdfjs-editor-comments-sidebar-title" data-l10n-args='{ "count": 0 }'></span>
+-                            <span id="editorCommentsSidebarCount"></span>
+-                          </span>
+-                          <button id="editorCommentsSidebarCloseButton" type="button" tabindex="0" data-l10n-id="pdfjs-editor-comments-sidebar-close-button">
+-                            <span data-l10n-id="pdfjs-editor-comments-sidebar-close-button-label"></span>
+-                          </button>
+-                        </div>
+-                        <div id="editorCommentsSidebarListContainer" tabindex="-1">
+-                          <ul id="editorCommentsSidebarList"></ul>
+-                        </div>
+-                      </div>
+-                    </div>
+-                  </div>
+-                  <div id="editorSignature" class="toolbarButtonWithContainer" hidden="true">
+-                    <button
+-                      id="editorSignatureButton"
+-                      class="toolbarButton"
+-                      type="button"
+-                      tabindex="0"
+-                      disabled="disabled"
+-                      aria-expanded="false"
+-                      aria-haspopup="true"
+-                      aria-controls="editorSignatureParamsToolbar"
+-                      data-l10n-id="pdfjs-editor-signature-button"
+-                    >
+-                      <span data-l10n-id="pdfjs-editor-signature-button-label"></span>
+-                    </button>
+-                    <div class="editorParamsToolbar hidden doorHangerRight menu" id="editorSignatureParamsToolbar">
+-                      <div id="addSignatureDoorHanger" class="menuContainer" role="region" data-l10n-id="pdfjs-editor-add-signature-container">
+-                        <button
+-                          id="editorSignatureAddSignature"
+-                          class="toolbarButton labeled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-editor-signature-add-signature-button"
+-                        >
+-                          <span data-l10n-id="pdfjs-editor-signature-add-signature-button-label" class="editorParamsLabel"></span>
+-                        </button>
+-                      </div>
+-                    </div>
+-                  </div>
+-                  <div id="editorHighlight" class="toolbarButtonWithContainer">
+-                    <button
+-                      id="editorHighlightButton"
+-                      class="toolbarButton"
+-                      type="button"
+-                      disabled="disabled"
+-                      aria-expanded="false"
+-                      aria-haspopup="true"
+-                      aria-controls="editorHighlightParamsToolbar"
+-                      tabindex="0"
+-                      data-l10n-id="pdfjs-editor-highlight-button"
+-                    >
+-                      <span data-l10n-id="pdfjs-editor-highlight-button-label"></span>
+-                    </button>
+-                    <div class="editorParamsToolbar hidden doorHangerRight" id="editorHighlightParamsToolbar">
+-                      <div id="highlightParamsToolbarContainer" class="editorParamsToolbarContainer">
+-                        <div id="editorHighlightColorPicker" class="colorPicker">
+-                          <span id="highlightColorPickerLabel" class="editorParamsLabel" data-l10n-id="pdfjs-editor-highlight-colorpicker-label"></span>
+-                        </div>
+-                        <div id="editorHighlightThickness">
+-                          <label
+-                            for="editorFreeHighlightThickness"
+-                            class="editorParamsLabel"
+-                            data-l10n-id="pdfjs-editor-free-highlight-thickness-input"
+-                          ></label>
+-                          <div class="thicknessPicker">
+-                            <input
+-                              type="range"
+-                              id="editorFreeHighlightThickness"
+-                              class="editorParamsSlider"
+-                              data-l10n-id="pdfjs-editor-free-highlight-thickness-title"
+-                              value="12"
+-                              min="8"
+-                              max="24"
+-                              step="1"
+-                              tabindex="0"
+-                            />
+-                          </div>
+-                        </div>
+-                        <div id="editorHighlightVisibility">
+-                          <div class="divider"></div>
+-                          <div class="toggler">
+-                            <label for="editorHighlightShowAll" class="editorParamsLabel" data-l10n-id="pdfjs-editor-highlight-show-all-button-label"></label>
+-                            <button
+-                              id="editorHighlightShowAll"
+-                              class="toggle-button"
+-                              type="button"
+-                              data-l10n-id="pdfjs-editor-highlight-show-all-button"
+-                              aria-pressed="true"
+-                              tabindex="0"
+-                            ></button>
+-                          </div>
+-                        </div>
+-                      </div>
+-                    </div>
+-                  </div>
+-                  <div id="editorFreeText" class="toolbarButtonWithContainer">
+-                    <button
+-                      id="editorFreeTextButton"
+-                      class="toolbarButton"
+-                      type="button"
+-                      disabled="disabled"
+-                      aria-expanded="false"
+-                      aria-haspopup="true"
+-                      aria-controls="editorFreeTextParamsToolbar"
+-                      tabindex="0"
+-                      data-l10n-id="pdfjs-editor-free-text-button"
+-                    >
+-                      <span data-l10n-id="pdfjs-editor-free-text-button-label"></span>
+-                    </button>
+-                    <div class="editorParamsToolbar hidden doorHangerRight" id="editorFreeTextParamsToolbar">
+-                      <div class="editorParamsToolbarContainer">
+-                        <div class="editorParamsSetter">
+-                          <label for="editorFreeTextColor" class="editorParamsLabel" data-l10n-id="pdfjs-editor-free-text-color-input"></label>
+-                          <input type="color" id="editorFreeTextColor" class="editorParamsColor" tabindex="0" />
+-                        </div>
+-                        <div class="editorParamsSetter">
+-                          <label for="editorFreeTextFontSize" class="editorParamsLabel" data-l10n-id="pdfjs-editor-free-text-size-input"></label>
+-                          <input type="range" id="editorFreeTextFontSize" class="editorParamsSlider" value="10" min="5" max="100" step="1" tabindex="0" />
+-                        </div>
+-                      </div>
+-                    </div>
+-                  </div>
+-                  <div id="editorInk" class="toolbarButtonWithContainer">
+-                    <button
+-                      id="editorInkButton"
+-                      class="toolbarButton"
+-                      type="button"
+-                      disabled="disabled"
+-                      aria-expanded="false"
+-                      aria-haspopup="true"
+-                      aria-controls="editorInkParamsToolbar"
+-                      tabindex="0"
+-                      data-l10n-id="pdfjs-editor-ink-button"
+-                    >
+-                      <span data-l10n-id="pdfjs-editor-ink-button-label"></span>
+-                    </button>
+-                    <div class="editorParamsToolbar hidden doorHangerRight" id="editorInkParamsToolbar">
+-                      <div class="editorParamsToolbarContainer">
+-                        <div class="editorParamsSetter">
+-                          <label for="editorInkColor" class="editorParamsLabel" data-l10n-id="pdfjs-editor-ink-color-input"></label>
+-                          <input type="color" id="editorInkColor" class="editorParamsColor" tabindex="0" />
+-                        </div>
+-                        <div class="editorParamsSetter">
+-                          <label for="editorInkThickness" class="editorParamsLabel" data-l10n-id="pdfjs-editor-ink-thickness-input"></label>
+-                          <input type="range" id="editorInkThickness" class="editorParamsSlider" value="1" min="1" max="20" step="1" tabindex="0" />
+-                        </div>
+-                        <div class="editorParamsSetter">
+-                          <label for="editorInkOpacity" class="editorParamsLabel" data-l10n-id="pdfjs-editor-ink-opacity-input"></label>
+-                          <input type="range" id="editorInkOpacity" class="editorParamsSlider" value="1" min="0.05" max="1" step="0.05" tabindex="0" />
+-                        </div>
+-                      </div>
+-                    </div>
+-                  </div>
+-                  <div id="editorStamp" class="toolbarButtonWithContainer">
+-                    <button
+-                      id="editorStampButton"
+-                      class="toolbarButton"
+-                      type="button"
+-                      disabled="disabled"
+-                      aria-expanded="false"
+-                      aria-haspopup="true"
+-                      aria-controls="editorStampParamsToolbar"
+-                      tabindex="0"
+-                      data-l10n-id="pdfjs-editor-stamp-button"
+-                    >
+-                      <span data-l10n-id="pdfjs-editor-stamp-button-label"></span>
+-                    </button>
+-                    <div class="editorParamsToolbar hidden doorHangerRight menu" id="editorStampParamsToolbar">
+-                      <div class="menuContainer">
+-                        <button
+-                          id="editorStampAddImage"
+-                          class="toolbarButton labeled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-editor-stamp-add-image-button"
+-                        >
+-                          <span class="editorParamsLabel" data-l10n-id="pdfjs-editor-stamp-add-image-button-label"></span>
+-                        </button>
+-                      </div>
+-                    </div>
+-                  </div>
+-                </div>
+-
+-                <div id="editorModeSeparator" class="verticalToolbarSeparator"></div>
+-
+                 <div class="toolbarHorizontalGroup hiddenMediumView">
+                   <button id="printButton" class="toolbarButton" type="button" tabindex="0" data-l10n-id="pdfjs-print-button">
+                     <span data-l10n-id="pdfjs-print-button-label"></span>
+@@ -633,12 +352,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+                   </button>
+                   <div id="secondaryToolbar" class="hidden doorHangerRight menu">
+                     <div id="secondaryToolbarButtonContainer" class="menuContainer">
+-                      <!--#if GENERIC-->
+-                      <button id="secondaryOpenFile" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-open-file-button">
+-                        <span data-l10n-id="pdfjs-open-file-button-label"></span>
+-                      </button>
+-                      <!--#endif-->
+-
+                       <div class="visibleMediumView">
+                         <button id="secondaryPrint" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-print-button">
+                           <span data-l10n-id="pdfjs-print-button-label"></span>
+@@ -647,10 +360,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+                         <button id="secondaryDownload" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-save-button">
+                           <span data-l10n-id="pdfjs-save-button-label"></span>
+                         </button>
+-
+-                        <!--#if !GENERIC-->
+-                        <!--            <div class="horizontalToolbarSeparator"></div>-->
+-                        <!--#endif-->
+                       </div>
+ 
+                       <!--#if GENERIC-->
+@@ -661,104 +370,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+                         <span data-l10n-id="pdfjs-presentation-mode-button-label"></span>
+                       </button>
+ 
+-                      <a href="#" id="viewBookmark" class="toolbarButton labeled" tabindex="0" data-l10n-id="pdfjs-bookmark-button">
+-                        <span data-l10n-id="pdfjs-bookmark-button-label"></span>
+-                      </a>
+-
+-                      <div id="viewBookmarkSeparator" class="horizontalToolbarSeparator"></div>
+-
+-                      <button id="firstPage" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-first-page-button">
+-                        <span data-l10n-id="pdfjs-first-page-button-label"></span>
+-                      </button>
+-                      <button id="lastPage" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-last-page-button">
+-                        <span data-l10n-id="pdfjs-last-page-button-label"></span>
+-                      </button>
+-
+-                      <div class="horizontalToolbarSeparator"></div>
+-
+-                      <button id="pageRotateCw" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-page-rotate-cw-button">
+-                        <span data-l10n-id="pdfjs-page-rotate-cw-button-label"></span>
+-                      </button>
+-                      <button id="pageRotateCcw" class="toolbarButton labeled" type="button" tabindex="0" data-l10n-id="pdfjs-page-rotate-ccw-button">
+-                        <span data-l10n-id="pdfjs-page-rotate-ccw-button-label"></span>
+-                      </button>
+-
+-                      <div class="horizontalToolbarSeparator"></div>
+-
+-                      <div id="cursorToolButtons" role="radiogroup">
+-                        <button
+-                          id="cursorSelectTool"
+-                          class="toolbarButton labeled toggled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-cursor-text-select-tool-button"
+-                          role="radio"
+-                          aria-checked="true"
+-                        >
+-                          <span data-l10n-id="pdfjs-cursor-text-select-tool-button-label"></span>
+-                        </button>
+-                        <button
+-                          id="cursorHandTool"
+-                          class="toolbarButton labeled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-cursor-hand-tool-button"
+-                          role="radio"
+-                          aria-checked="false"
+-                        >
+-                          <span data-l10n-id="pdfjs-cursor-hand-tool-button-label"></span>
+-                        </button>
+-                      </div>
+-
+-                      <div class="horizontalToolbarSeparator"></div>
+-
+-                      <div id="scrollModeButtons" role="radiogroup">
+-                        <button
+-                          id="scrollPage"
+-                          class="toolbarButton labeled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-scroll-page-button"
+-                          role="radio"
+-                          aria-checked="false"
+-                        >
+-                          <span data-l10n-id="pdfjs-scroll-page-button-label"></span>
+-                        </button>
+-                        <button
+-                          id="scrollVertical"
+-                          class="toolbarButton labeled toggled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-scroll-vertical-button"
+-                          role="radio"
+-                          aria-checked="true"
+-                        >
+-                          <span data-l10n-id="pdfjs-scroll-vertical-button-label"></span>
+-                        </button>
+-                        <button
+-                          id="scrollHorizontal"
+-                          class="toolbarButton labeled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-scroll-horizontal-button"
+-                          role="radio"
+-                          aria-checked="false"
+-                        >
+-                          <span data-l10n-id="pdfjs-scroll-horizontal-button-label"></span>
+-                        </button>
+-                        <button
+-                          id="scrollWrapped"
+-                          class="toolbarButton labeled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-scroll-wrapped-button"
+-                          role="radio"
+-                          aria-checked="false"
+-                        >
+-                          <span data-l10n-id="pdfjs-scroll-wrapped-button-label"></span>
+-                        </button>
+-                      </div>
+-
+                       <div class="horizontalToolbarSeparator"></div>
+ 
+                       <div id="spreadModeButtons" role="radiogroup">
+@@ -784,43 +395,7 @@ See https://github.com/adobe-type-tools/cmap-resources
+                         >
+                           <span data-l10n-id="pdfjs-spread-odd-button-label"></span>
+                         </button>
+-                        <button
+-                          id="spreadEven"
+-                          class="toolbarButton labeled"
+-                          type="button"
+-                          tabindex="0"
+-                          data-l10n-id="pdfjs-spread-even-button"
+-                          role="radio"
+-                          aria-checked="false"
+-                        >
+-                          <span data-l10n-id="pdfjs-spread-even-button-label"></span>
+-                        </button>
+                       </div>
+-
+-                      <div id="imageAltTextSettingsSeparator" class="horizontalToolbarSeparator hidden"></div>
+-                      <button
+-                        id="imageAltTextSettings"
+-                        type="button"
+-                        class="toolbarButton labeled hidden"
+-                        tabindex="0"
+-                        data-l10n-id="pdfjs-image-alt-text-settings-button"
+-                        aria-controls="altTextSettingsDialog"
+-                      >
+-                        <span data-l10n-id="pdfjs-image-alt-text-settings-button-label"></span>
+-                      </button>
+-
+-                      <div class="horizontalToolbarSeparator"></div>
+-
+-                      <button
+-                        id="documentProperties"
+-                        class="toolbarButton labeled"
+-                        type="button"
+-                        tabindex="0"
+-                        data-l10n-id="pdfjs-document-properties-button"
+-                        aria-controls="documentPropertiesDialog"
+-                      >
+-                        <span data-l10n-id="pdfjs-document-properties-button-label"></span>
+-                      </button>
+                     </div>
+                   </div>
+                   <!-- secondaryToolbar -->
+@@ -842,413 +417,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+       <!-- mainContainer -->
+ 
+       <div id="dialogContainer">
+-        <dialog id="passwordDialog">
+-          <div class="row">
+-            <label for="password" id="passwordText" data-l10n-id="pdfjs-password-label"></label>
+-          </div>
+-          <div class="row">
+-            <input type="password" id="password" class="toolbarField" />
+-          </div>
+-          <div class="buttonRow">
+-            <button id="passwordCancel" class="dialogButton" type="button"><span data-l10n-id="pdfjs-password-cancel-button"></span></button>
+-            <button id="passwordSubmit" class="dialogButton" type="button"><span data-l10n-id="pdfjs-password-ok-button"></span></button>
+-          </div>
+-        </dialog>
+-        <dialog id="documentPropertiesDialog">
+-          <div class="row">
+-            <span id="fileNameLabel" data-l10n-id="pdfjs-document-properties-file-name"></span>
+-            <p id="fileNameField" aria-labelledby="fileNameLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="fileSizeLabel" data-l10n-id="pdfjs-document-properties-file-size"></span>
+-            <p id="fileSizeField" aria-labelledby="fileSizeLabel">-</p>
+-          </div>
+-          <div class="separator"></div>
+-          <div class="row">
+-            <span id="titleLabel" data-l10n-id="pdfjs-document-properties-title"></span>
+-            <p id="titleField" aria-labelledby="titleLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="authorLabel" data-l10n-id="pdfjs-document-properties-author"></span>
+-            <p id="authorField" aria-labelledby="authorLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="subjectLabel" data-l10n-id="pdfjs-document-properties-subject"></span>
+-            <p id="subjectField" aria-labelledby="subjectLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="keywordsLabel" data-l10n-id="pdfjs-document-properties-keywords"></span>
+-            <p id="keywordsField" aria-labelledby="keywordsLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="creationDateLabel" data-l10n-id="pdfjs-document-properties-creation-date"></span>
+-            <p id="creationDateField" aria-labelledby="creationDateLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="modificationDateLabel" data-l10n-id="pdfjs-document-properties-modification-date"></span>
+-            <p id="modificationDateField" aria-labelledby="modificationDateLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="creatorLabel" data-l10n-id="pdfjs-document-properties-creator"></span>
+-            <p id="creatorField" aria-labelledby="creatorLabel">-</p>
+-          </div>
+-          <div class="separator"></div>
+-          <div class="row">
+-            <span id="producerLabel" data-l10n-id="pdfjs-document-properties-producer"></span>
+-            <p id="producerField" aria-labelledby="producerLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="versionLabel" data-l10n-id="pdfjs-document-properties-version"></span>
+-            <p id="versionField" aria-labelledby="versionLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="pageCountLabel" data-l10n-id="pdfjs-document-properties-page-count"></span>
+-            <p id="pageCountField" aria-labelledby="pageCountLabel">-</p>
+-          </div>
+-          <div class="row">
+-            <span id="pageSizeLabel" data-l10n-id="pdfjs-document-properties-page-size"></span>
+-            <p id="pageSizeField" aria-labelledby="pageSizeLabel">-</p>
+-          </div>
+-          <div class="separator"></div>
+-          <div class="row">
+-            <span id="linearizedLabel" data-l10n-id="pdfjs-document-properties-linearized"></span>
+-            <p id="linearizedField" aria-labelledby="linearizedLabel">-</p>
+-          </div>
+-          <div class="buttonRow">
+-            <button id="documentPropertiesClose" class="dialogButton" type="button"><span data-l10n-id="pdfjs-document-properties-close-button"></span></button>
+-          </div>
+-        </dialog>
+-        <dialog class="dialog altText" id="altTextDialog" aria-labelledby="dialogLabel" aria-describedby="dialogDescription">
+-          <div id="altTextContainer" class="mainContainer">
+-            <div id="overallDescription">
+-              <span id="dialogLabel" data-l10n-id="pdfjs-editor-alt-text-dialog-label" class="title"></span>
+-              <span id="dialogDescription" data-l10n-id="pdfjs-editor-alt-text-dialog-description"></span>
+-            </div>
+-            <div id="addDescription">
+-              <div class="radio">
+-                <div class="radioButton">
+-                  <input type="radio" id="descriptionButton" name="altTextOption" tabindex="0" aria-describedby="descriptionAreaLabel" checked />
+-                  <label for="descriptionButton" data-l10n-id="pdfjs-editor-alt-text-add-description-label"></label>
+-                </div>
+-                <div class="radioLabel">
+-                  <span id="descriptionAreaLabel" data-l10n-id="pdfjs-editor-alt-text-add-description-description"></span>
+-                </div>
+-              </div>
+-              <div class="descriptionArea">
+-                <textarea id="descriptionTextarea" aria-labelledby="descriptionAreaLabel" data-l10n-id="pdfjs-editor-alt-text-textarea" tabindex="0"></textarea>
+-              </div>
+-            </div>
+-            <div id="markAsDecorative">
+-              <div class="radio">
+-                <div class="radioButton">
+-                  <input type="radio" id="decorativeButton" name="altTextOption" aria-describedby="decorativeLabel" />
+-                  <label for="decorativeButton" data-l10n-id="pdfjs-editor-alt-text-mark-decorative-label"></label>
+-                </div>
+-                <div class="radioLabel">
+-                  <span id="decorativeLabel" data-l10n-id="pdfjs-editor-alt-text-mark-decorative-description"></span>
+-                </div>
+-              </div>
+-            </div>
+-            <div id="buttons">
+-              <button id="altTextCancel" class="secondaryButton" type="button" tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-alt-text-cancel-button"></span>
+-              </button>
+-              <button id="altTextSave" class="primaryButton" type="button" tabindex="0"><span data-l10n-id="pdfjs-editor-alt-text-save-button"></span></button>
+-            </div>
+-          </div>
+-        </dialog>
+-        <dialog class="dialog newAltText" id="newAltTextDialog" aria-labelledby="newAltTextTitle" aria-describedby="newAltTextDescription" tabindex="0">
+-          <div id="newAltTextContainer" class="mainContainer">
+-            <div class="title">
+-              <span id="newAltTextTitle" data-l10n-id="pdfjs-editor-new-alt-text-dialog-edit-label" role="sectionhead" tabindex="0"></span>
+-            </div>
+-            <div id="mainContent">
+-              <div id="descriptionAndSettings">
+-                <div id="descriptionInstruction">
+-                  <div id="newAltTextDescriptionContainer">
+-                    <div class="altTextSpinner" role="status" aria-live="polite"></div>
+-                    <textarea
+-                      id="newAltTextDescriptionTextarea"
+-                      aria-labelledby="descriptionAreaLabel"
+-                      data-l10n-id="pdfjs-editor-new-alt-text-textarea"
+-                      tabindex="0"
+-                    ></textarea>
+-                  </div>
+-                  <span id="newAltTextDescription" role="note" data-l10n-id="pdfjs-editor-new-alt-text-description"></span>
+-                  <div id="newAltTextDisclaimer" role="note">
+-                    <div>
+-                      <span data-l10n-id="pdfjs-editor-new-alt-text-disclaimer1"></span>
+-                      <a
+-                        href="https://support.mozilla.org/en-US/kb/pdf-alt-text"
+-                        target="_blank"
+-                        rel="noopener noreferrer"
+-                        id="newAltTextLearnMore"
+-                        data-l10n-id="pdfjs-editor-new-alt-text-disclaimer-learn-more-url"
+-                        tabindex="0"
+-                      ></a>
+-                    </div>
+-                  </div>
+-                </div>
+-                <div id="newAltTextCreateAutomatically" class="toggler">
+-                  <button id="newAltTextCreateAutomaticallyButton" class="toggle-button" type="button" aria-pressed="true" tabindex="0"></button>
+-                  <label
+-                    for="newAltTextCreateAutomaticallyButton"
+-                    class="togglerLabel"
+-                    data-l10n-id="pdfjs-editor-new-alt-text-create-automatically-button-label"
+-                  ></label>
+-                </div>
+-                <div id="newAltTextDownloadModel" class="hidden">
+-                  <span
+-                    id="newAltTextDownloadModelDescription"
+-                    data-l10n-id="pdfjs-editor-new-alt-text-ai-model-downloading-progress"
+-                    aria-valuemin="0"
+-                    data-l10n-args='{ "totalSize": 0, "downloadedSize": 0 }'
+-                  ></span>
+-                </div>
+-              </div>
+-              <div id="newAltTextImagePreview"></div>
+-            </div>
+-            <div id="newAltTextError" class="messageBar">
+-              <div>
+-                <div>
+-                  <span class="title" data-l10n-id="pdfjs-editor-new-alt-text-error-title"></span>
+-                  <span class="description" data-l10n-id="pdfjs-editor-new-alt-text-error-description"></span>
+-                </div>
+-                <button id="newAltTextCloseButton" class="closeButton" type="button" tabindex="0">
+-                  <span data-l10n-id="pdfjs-editor-new-alt-text-error-close-button"></span>
+-                </button>
+-              </div>
+-            </div>
+-            <div id="newAltTextButtons" class="dialogButtonsGroup">
+-              <button id="newAltTextCancel" type="button" class="secondaryButton hidden" tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-alt-text-cancel-button"></span>
+-              </button>
+-              <button id="newAltTextNotNow" type="button" class="secondaryButton" tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-new-alt-text-not-now-button"></span>
+-              </button>
+-              <button id="newAltTextSave" type="button" class="primaryButton" tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-alt-text-save-button"></span>
+-              </button>
+-            </div>
+-          </div>
+-        </dialog>
+-
+-        <dialog class="dialog" id="altTextSettingsDialog" aria-labelledby="altTextSettingsTitle">
+-          <div id="altTextSettingsContainer" class="mainContainer">
+-            <div class="title">
+-              <span id="altTextSettingsTitle" data-l10n-id="pdfjs-editor-alt-text-settings-dialog-label" role="sectionhead" tabindex="0" class="title"></span>
+-            </div>
+-            <div id="automaticAltText">
+-              <span data-l10n-id="pdfjs-editor-alt-text-settings-automatic-title"></span>
+-              <div id="automaticSettings">
+-                <div id="createModelSetting">
+-                  <div class="toggler">
+-                    <button id="createModelButton" type="button" class="toggle-button" aria-pressed="true" tabindex="0"></button>
+-                    <label for="createModelButton" class="togglerLabel" data-l10n-id="pdfjs-editor-alt-text-settings-create-model-button-label"></label>
+-                  </div>
+-                  <div id="createModelDescription" class="description">
+-                    <span data-l10n-id="pdfjs-editor-alt-text-settings-create-model-description"></span>
+-                    <a
+-                      href="https://support.mozilla.org/en-US/kb/pdf-alt-text"
+-                      target="_blank"
+-                      rel="noopener noreferrer"
+-                      id="altTextSettingsLearnMore"
+-                      data-l10n-id="pdfjs-editor-new-alt-text-disclaimer-learn-more-url"
+-                      tabindex="0"
+-                    ></a>
+-                  </div>
+-                </div>
+-                <div id="aiModelSettings">
+-                  <div>
+-                    <span data-l10n-id="pdfjs-editor-alt-text-settings-download-model-label" data-l10n-args='{ "totalSize": 180 }'></span>
+-                    <div id="aiModelDescription" class="description">
+-                      <span data-l10n-id="pdfjs-editor-alt-text-settings-ai-model-description"></span>
+-                    </div>
+-                  </div>
+-                  <button id="deleteModelButton" type="button" class="secondaryButton" tabindex="0">
+-                    <span data-l10n-id="pdfjs-editor-alt-text-settings-delete-model-button"></span>
+-                  </button>
+-                  <button id="downloadModelButton" type="button" class="secondaryButton" tabindex="0">
+-                    <span data-l10n-id="pdfjs-editor-alt-text-settings-download-model-button"></span>
+-                  </button>
+-                </div>
+-              </div>
+-            </div>
+-            <div class="dialogSeparator"></div>
+-            <div id="altTextEditor">
+-              <span data-l10n-id="pdfjs-editor-alt-text-settings-editor-title"></span>
+-              <div id="showAltTextEditor">
+-                <div class="toggler">
+-                  <button id="showAltTextDialogButton" type="button" class="toggle-button" aria-pressed="true" tabindex="0"></button>
+-                  <label for="showAltTextDialogButton" class="togglerLabel" data-l10n-id="pdfjs-editor-alt-text-settings-show-dialog-button-label"></label>
+-                </div>
+-                <div id="showAltTextDialogDescription" class="description">
+-                  <span data-l10n-id="pdfjs-editor-alt-text-settings-show-dialog-description"></span>
+-                </div>
+-              </div>
+-            </div>
+-            <div id="buttons" class="dialogButtonsGroup">
+-              <button id="altTextSettingsCloseButton" type="button" class="primaryButton" tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-alt-text-settings-close-button"></span>
+-              </button>
+-            </div>
+-          </div>
+-        </dialog>
+-
+-        <dialog class="dialog signatureDialog" id="addSignatureDialog" aria-labelledby="addSignatureDialogLabel">
+-          <span id="addSignatureDialogLabel" data-l10n-id="pdfjs-editor-add-signature-dialog-label"></span>
+-          <div id="addSignatureContainer" class="mainContainer">
+-            <div class="title">
+-              <span role="sectionhead" data-l10n-id="pdfjs-editor-add-signature-dialog-title" tabindex="0"></span>
+-            </div>
+-            <div role="tablist" id="addSignatureOptions">
+-              <button
+-                id="addSignatureTypeButton"
+-                type="button"
+-                role="tab"
+-                aria-selected="true"
+-                aria-controls="addSignatureTypeContainer"
+-                data-l10n-id="pdfjs-editor-add-signature-type-button"
+-                tabindex="0"
+-              ></button>
+-              <button
+-                id="addSignatureDrawButton"
+-                type="button"
+-                role="tab"
+-                aria-selected="false"
+-                aria-controls="addSignatureDrawContainer"
+-                data-l10n-id="pdfjs-editor-add-signature-draw-button"
+-                tabindex="0"
+-              ></button>
+-              <button
+-                id="addSignatureImageButton"
+-                type="button"
+-                role="tab"
+-                aria-selected="false"
+-                aria-controls="addSignatureImageContainer"
+-                data-l10n-id="pdfjs-editor-add-signature-image-button"
+-                tabindex="-1"
+-              ></button>
+-            </div>
+-            <div id="addSignatureActionContainer" data-selected="type">
+-              <div id="addSignatureTypeContainer" role="tabpanel" aria-labelledby="addSignatureTypeContainer">
+-                <input id="addSignatureTypeInput" type="text" data-l10n-id="pdfjs-editor-add-signature-type-input" tabindex="0" />
+-              </div>
+-              <div id="addSignatureDrawContainer" role="tabpanel" aria-labelledby="addSignatureDrawButton" tabindex="-1">
+-                <svg id="addSignatureDraw" xmlns="http://www.w3.org/2000/svg" aria-labelledby="addSignatureDrawPlaceholder"></svg>
+-                <span id="addSignatureDrawPlaceholder" data-l10n-id="pdfjs-editor-add-signature-draw-placeholder"></span>
+-                <div id="thickness">
+-                  <div>
+-                    <label for="addSignatureDrawThickness" data-l10n-id="pdfjs-editor-add-signature-draw-thickness-range-label"></label>
+-                    <input
+-                      type="range"
+-                      id="addSignatureDrawThickness"
+-                      min="1"
+-                      max="5"
+-                      step="1"
+-                      value="1"
+-                      data-l10n-id="pdfjs-editor-add-signature-draw-thickness-range"
+-                      data-l10n-args='{ "thickness": 1 }'
+-                      tabindex="0"
+-                    />
+-                  </div>
+-                </div>
+-              </div>
+-              <div id="addSignatureImageContainer" role="tabpanel" aria-labelledby="addSignatureImageButton" tabindex="-1">
+-                <svg id="addSignatureImage" xmlns="http://www.w3.org/2000/svg" aria-labelledby="addSignatureImagePlaceholder"></svg>
+-                <div id="addSignatureImagePlaceholder">
+-                  <span data-l10n-id="pdfjs-editor-add-signature-image-placeholder"></span>
+-                  <label id="addSignatureImageBrowse" for="addSignatureFilePicker" tabindex="0">
+-                    <a data-l10n-id="pdfjs-editor-add-signature-image-browse-link"></a>
+-                  </label>
+-                  <input id="addSignatureFilePicker" type="file" />
+-                </div>
+-              </div>
+-              <div id="addSignatureControls">
+-                <div id="horizontalContainer">
+-                  <div id="addSignatureDescriptionContainer">
+-                    <label for="addSignatureDescInput" data-l10n-id="pdfjs-editor-add-signature-description-label"></label>
+-                    <span id="addSignatureDescription" class="inputWithClearButton">
+-                      <input id="addSignatureDescInput" type="text" data-l10n-id="pdfjs-editor-add-signature-description-input" tabindex="0" />
+-                      <button class="clearInputButton" type="button" tabindex="0" aria-hidden="true"></button>
+-                    </span>
+-                  </div>
+-                  <button id="clearSignatureButton" type="button" data-l10n-id="pdfjs-editor-add-signature-clear-button" tabindex="0">
+-                    <span data-l10n-id="pdfjs-editor-add-signature-clear-button-label"></span>
+-                  </button>
+-                </div>
+-                <div id="addSignatureSaveContainer">
+-                  <input type="checkbox" id="addSignatureSaveCheckbox" />
+-                  <label for="addSignatureSaveCheckbox" data-l10n-id="pdfjs-editor-add-signature-save-checkbox"></label>
+-                  <span></span>
+-                  <span id="addSignatureSaveWarning" data-l10n-id="pdfjs-editor-add-signature-save-warning-message"></span>
+-                </div>
+-              </div>
+-              <div id="addSignatureError" hidden="true" class="messageBar">
+-                <div>
+-                  <div>
+-                    <span id="addSignatureErrorTitle" class="title" data-l10n-id="pdfjs-editor-add-signature-image-upload-error-title"></span>
+-                    <span id="addSignatureErrorDescription" class="description" data-l10n-id="pdfjs-editor-add-signature-image-upload-error-description"></span>
+-                  </div>
+-                  <button id="addSignatureErrorCloseButton" class="closeButton" type="button" tabindex="0">
+-                    <span data-l10n-id="pdfjs-editor-add-signature-error-close-button"></span>
+-                  </button>
+-                </div>
+-              </div>
+-              <div class="dialogButtonsGroup">
+-                <button id="addSignatureCancelButton" type="button" class="secondaryButton" tabindex="0">
+-                  <span data-l10n-id="pdfjs-editor-add-signature-cancel-button"></span>
+-                </button>
+-                <button id="addSignatureAddButton" type="button" class="primaryButton" disabled tabindex="0">
+-                  <span data-l10n-id="pdfjs-editor-add-signature-add-button"></span>
+-                </button>
+-              </div>
+-            </div>
+-          </div>
+-        </dialog>
+-
+-        <dialog class="dialog signatureDialog" id="editSignatureDescriptionDialog" aria-labelledby="editSignatureDescriptionTitle">
+-          <div id="editSignatureDescriptionContainer" class="mainContainer">
+-            <div class="title">
+-              <span id="editSignatureDescriptionTitle" role="sectionhead" data-l10n-id="pdfjs-editor-edit-signature-dialog-title" tabindex="0"></span>
+-            </div>
+-            <div id="editSignatureDescriptionAndView">
+-              <div id="editSignatureDescriptionContainer">
+-                <label for="editSignatureDescInput" data-l10n-id="pdfjs-editor-add-signature-description-label"></label>
+-                <span id="editSignatureDescription" class="inputWithClearButton">
+-                  <input id="editSignatureDescInput" type="text" data-l10n-id="pdfjs-editor-add-signature-description-input" tabindex="0" />
+-                  <button class="clearInputButton" type="button" tabindex="0" aria-hidden="true"></button>
+-                </span>
+-              </div>
+-              <svg id="editSignatureView" xmlns="http://www.w3.org/2000/svg"></svg>
+-            </div>
+-            <div class="dialogButtonsGroup">
+-              <button id="editSignatureCancelButton" type="button" class="secondaryButton" tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-add-signature-cancel-button"></span>
+-              </button>
+-              <button id="editSignatureUpdateButton" type="button" class="primaryButton" disabled tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-edit-signature-update-button"></span>
+-              </button>
+-            </div>
+-          </div>
+-        </dialog>
+-
+-        <dialog class="dialog commentManager" id="commentManagerDialog" aria-labelledby="commentManagerTitle">
+-          <div class="mainContainer">
+-            <div class="title" id="commentManagerToolbar">
+-              <span id="commentManagerTitle" role="sectionhead" data-l10n-id="pdfjs-editor-edit-comment-dialog-title-when-adding"></span>
+-            </div>
+-            <textarea id="commentManagerTextInput" data-l10n-id="pdfjs-editor-edit-comment-dialog-text-input" tabindex="0"></textarea>
+-            <div class="dialogButtonsGroup">
+-              <button id="commentManagerCancelButton" type="button" class="secondaryButton" tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-edit-comment-dialog-cancel-button"></span>
+-              </button>
+-              <button id="commentManagerSaveButton" type="button" class="primaryButton" disabled tabindex="0">
+-                <span data-l10n-id="pdfjs-editor-edit-comment-dialog-save-button-when-adding"></span>
+-              </button>
+-            </div>
+-          </div>
+-        </dialog>
+ 
+         <!--#if !MOZCENTRAL-->
+         <dialog id="printServiceDialog" style="min-width: 200px">
+@@ -1268,22 +436,6 @@ See https://github.com/adobe-type-tools/cmap-resources
+         <!--#include viewer-snippet-chrome-overlays.html-->
+         <!--#endif-->
+       </div>
+-      <!-- dialogContainer -->
+-
+-      <div id="editorUndoBar" class="messageBar" role="status" aria-labelledby="editorUndoBarMessage" tabindex="-1" hidden>
+-        <div>
+-          <div>
+-            <span id="editorUndoBarMessage" class="description"></span>
+-          </div>
+-          <button id="editorUndoBarUndoButton" class="undoButton" type="button" tabindex="0" data-l10n-id="pdfjs-editor-undo-bar-undo-button">
+-            <span data-l10n-id="pdfjs-editor-undo-bar-undo-button-label"></span>
+-          </button>
+-          <button id="editorUndoBarCloseButton" class="closeButton" type="button" tabindex="0" data-l10n-id="pdfjs-editor-undo-bar-close-button">
+-            <span data-l10n-id="pdfjs-editor-undo-bar-close-button-label"></span>
+-          </button>
+-        </div>
+-      </div>
+-      <!-- editorUndoBar -->
+     </div>
+     <!-- outerContainer -->
+     <div id="printContainer"></div>
+diff --git a/web/viewer.js b/web/viewer.js
+index 42e17bf1a..b15e609b8 100644
+--- a/web/viewer.js
++++ b/web/viewer.js
+@@ -45,50 +45,16 @@ function getViewerConfiguration() {
+       zoomIn: document.getElementById("zoomInButton"),
+       zoomOut: document.getElementById("zoomOutButton"),
+       print: document.getElementById("printButton"),
+-      editorCommentButton: document.getElementById("editorCommentButton"),
+-      editorCommentParamsToolbar: document.getElementById(
+-        "editorCommentParamsToolbar"
+-      ),
+-      editorFreeTextButton: document.getElementById("editorFreeTextButton"),
+-      editorFreeTextParamsToolbar: document.getElementById(
+-        "editorFreeTextParamsToolbar"
+-      ),
+-      editorHighlightButton: document.getElementById("editorHighlightButton"),
+-      editorHighlightParamsToolbar: document.getElementById(
+-        "editorHighlightParamsToolbar"
+-      ),
+-      editorHighlightColorPicker: document.getElementById(
+-        "editorHighlightColorPicker"
+-      ),
+-      editorInkButton: document.getElementById("editorInkButton"),
+-      editorInkParamsToolbar: document.getElementById("editorInkParamsToolbar"),
+-      editorStampButton: document.getElementById("editorStampButton"),
+-      editorStampParamsToolbar: document.getElementById(
+-        "editorStampParamsToolbar"
+-      ),
+-      editorSignatureButton: document.getElementById("editorSignatureButton"),
+-      editorSignatureParamsToolbar: document.getElementById(
+-        "editorSignatureParamsToolbar"
+-      ),
+       download: document.getElementById("downloadButton"),
+     },
+     secondaryToolbar: {
+       toolbar: document.getElementById("secondaryToolbar"),
+       toggleButton: document.getElementById("secondaryToolbarToggleButton"),
+       presentationModeButton: document.getElementById("presentationMode"),
+-      openFileButton:
+-        typeof PDFJSDev === "undefined" || PDFJSDev.test("GENERIC")
+-          ? document.getElementById("secondaryOpenFile")
+-          : null,
+       printButton: document.getElementById("secondaryPrint"),
+       downloadButton: document.getElementById("secondaryDownload"),
+       viewBookmarkButton: document.getElementById("viewBookmark"),
+       firstPageButton: document.getElementById("firstPage"),
+-      lastPageButton: document.getElementById("lastPage"),
+-      pageRotateCwButton: document.getElementById("pageRotateCw"),
+-      pageRotateCcwButton: document.getElementById("pageRotateCcw"),
+-      cursorSelectToolButton: document.getElementById("cursorSelectTool"),
+-      cursorHandToolButton: document.getElementById("cursorHandTool"),
+       scrollPageButton: document.getElementById("scrollPage"),
+       scrollVerticalButton: document.getElementById("scrollVertical"),
+       scrollHorizontalButton: document.getElementById("scrollHorizontal"),
+@@ -96,12 +62,7 @@ function getViewerConfiguration() {
+       spreadNoneButton: document.getElementById("spreadNone"),
+       spreadOddButton: document.getElementById("spreadOdd"),
+       spreadEvenButton: document.getElementById("spreadEven"),
+-      imageAltTextSettingsButton: document.getElementById(
+-        "imageAltTextSettings"
+-      ),
+-      imageAltTextSettingsSeparator: document.getElementById(
+-        "imageAltTextSettingsSeparator"
+-      ),
++
+       documentPropertiesButton: document.getElementById("documentProperties"),
+     },
+     viewsManager: {
+@@ -111,8 +72,6 @@ function getViewerConfiguration() {
+       resizer: document.getElementById("viewsManagerResizer"),
+       thumbnailButton: document.getElementById("thumbnailsViewMenu"),
+       outlineButton: document.getElementById("outlinesViewMenu"),
+-      attachmentsButton: document.getElementById("attachmentsViewMenu"),
+-      layersButton: document.getElementById("layersViewMenu"),
+       viewsManagerSelectorButton: document.getElementById(
+         "viewsManagerSelectorButton"
+       ),
+@@ -121,11 +80,6 @@ function getViewerConfiguration() {
+       ),
+       thumbnailsView: document.getElementById("thumbnailsView"),
+       outlinesView: document.getElementById("outlinesView"),
+-      attachmentsView: document.getElementById("attachmentsView"),
+-      layersView: document.getElementById("layersView"),
+-      viewsManagerAddFileButton: document.getElementById(
+-        "viewsManagerAddFileButton"
+-      ),
+       viewsManagerCurrentOutlineButton: document.getElementById(
+         "viewsManagerCurrentOutlineButton"
+       ),
+@@ -133,173 +87,7 @@ function getViewerConfiguration() {
+         "viewsManagerHeaderLabel"
+       ),
+     },
+-    findBar: {
+-      bar: document.getElementById("findbar"),
+-      toggleButton: document.getElementById("viewFindButton"),
+-      findField: document.getElementById("findInput"),
+-      highlightAllCheckbox: document.getElementById("findHighlightAll"),
+-      caseSensitiveCheckbox: document.getElementById("findMatchCase"),
+-      matchDiacriticsCheckbox: document.getElementById("findMatchDiacritics"),
+-      entireWordCheckbox: document.getElementById("findEntireWord"),
+-      findMsg: document.getElementById("findMsg"),
+-      findResultsCount: document.getElementById("findResultsCount"),
+-      findPreviousButton: document.getElementById("findPreviousButton"),
+-      findNextButton: document.getElementById("findNextButton"),
+-    },
+-    passwordOverlay: {
+-      dialog: document.getElementById("passwordDialog"),
+-      label: document.getElementById("passwordText"),
+-      input: document.getElementById("password"),
+-      submitButton: document.getElementById("passwordSubmit"),
+-      cancelButton: document.getElementById("passwordCancel"),
+-    },
+-    documentProperties: {
+-      dialog: document.getElementById("documentPropertiesDialog"),
+-      closeButton: document.getElementById("documentPropertiesClose"),
+-      fields: {
+-        fileName: document.getElementById("fileNameField"),
+-        fileSize: document.getElementById("fileSizeField"),
+-        title: document.getElementById("titleField"),
+-        author: document.getElementById("authorField"),
+-        subject: document.getElementById("subjectField"),
+-        keywords: document.getElementById("keywordsField"),
+-        creationDate: document.getElementById("creationDateField"),
+-        modificationDate: document.getElementById("modificationDateField"),
+-        creator: document.getElementById("creatorField"),
+-        producer: document.getElementById("producerField"),
+-        version: document.getElementById("versionField"),
+-        pageCount: document.getElementById("pageCountField"),
+-        pageSize: document.getElementById("pageSizeField"),
+-        linearized: document.getElementById("linearizedField"),
+-      },
+-    },
+-    altTextDialog: {
+-      dialog: document.getElementById("altTextDialog"),
+-      optionDescription: document.getElementById("descriptionButton"),
+-      optionDecorative: document.getElementById("decorativeButton"),
+-      textarea: document.getElementById("descriptionTextarea"),
+-      cancelButton: document.getElementById("altTextCancel"),
+-      saveButton: document.getElementById("altTextSave"),
+-    },
+-    newAltTextDialog: {
+-      dialog: document.getElementById("newAltTextDialog"),
+-      title: document.getElementById("newAltTextTitle"),
+-      descriptionContainer: document.getElementById(
+-        "newAltTextDescriptionContainer"
+-      ),
+-      textarea: document.getElementById("newAltTextDescriptionTextarea"),
+-      disclaimer: document.getElementById("newAltTextDisclaimer"),
+-      learnMore: document.getElementById("newAltTextLearnMore"),
+-      imagePreview: document.getElementById("newAltTextImagePreview"),
+-      createAutomatically: document.getElementById(
+-        "newAltTextCreateAutomatically"
+-      ),
+-      createAutomaticallyButton: document.getElementById(
+-        "newAltTextCreateAutomaticallyButton"
+-      ),
+-      downloadModel: document.getElementById("newAltTextDownloadModel"),
+-      downloadModelDescription: document.getElementById(
+-        "newAltTextDownloadModelDescription"
+-      ),
+-      error: document.getElementById("newAltTextError"),
+-      errorCloseButton: document.getElementById("newAltTextCloseButton"),
+-      cancelButton: document.getElementById("newAltTextCancel"),
+-      notNowButton: document.getElementById("newAltTextNotNow"),
+-      saveButton: document.getElementById("newAltTextSave"),
+-    },
+-    altTextSettingsDialog: {
+-      dialog: document.getElementById("altTextSettingsDialog"),
+-      createModelButton: document.getElementById("createModelButton"),
+-      aiModelSettings: document.getElementById("aiModelSettings"),
+-      learnMore: document.getElementById("altTextSettingsLearnMore"),
+-      deleteModelButton: document.getElementById("deleteModelButton"),
+-      downloadModelButton: document.getElementById("downloadModelButton"),
+-      showAltTextDialogButton: document.getElementById(
+-        "showAltTextDialogButton"
+-      ),
+-      altTextSettingsCloseButton: document.getElementById(
+-        "altTextSettingsCloseButton"
+-      ),
+-      closeButton: document.getElementById("altTextSettingsCloseButton"),
+-    },
+-    addSignatureDialog: {
+-      dialog: document.getElementById("addSignatureDialog"),
+-      panels: document.getElementById("addSignatureActionContainer"),
+-      typeButton: document.getElementById("addSignatureTypeButton"),
+-      typeInput: document.getElementById("addSignatureTypeInput"),
+-      drawButton: document.getElementById("addSignatureDrawButton"),
+-      drawSVG: document.getElementById("addSignatureDraw"),
+-      drawPlaceholder: document.getElementById("addSignatureDrawPlaceholder"),
+-      drawThickness: document.getElementById("addSignatureDrawThickness"),
+-      imageButton: document.getElementById("addSignatureImageButton"),
+-      imageSVG: document.getElementById("addSignatureImage"),
+-      imagePlaceholder: document.getElementById("addSignatureImagePlaceholder"),
+-      imagePicker: document.getElementById("addSignatureFilePicker"),
+-      imagePickerLink: document.getElementById("addSignatureImageBrowse"),
+-      description: document.getElementById("addSignatureDescription"),
+-      clearButton: document.getElementById("clearSignatureButton"),
+-      saveContainer: document.getElementById("addSignatureSaveContainer"),
+-      saveCheckbox: document.getElementById("addSignatureSaveCheckbox"),
+-      errorBar: document.getElementById("addSignatureError"),
+-      errorTitle: document.getElementById("addSignatureErrorTitle"),
+-      errorDescription: document.getElementById("addSignatureErrorDescription"),
+-      errorCloseButton: document.getElementById("addSignatureErrorCloseButton"),
+-      cancelButton: document.getElementById("addSignatureCancelButton"),
+-      addButton: document.getElementById("addSignatureAddButton"),
+-    },
+-    editSignatureDialog: {
+-      dialog: document.getElementById("editSignatureDescriptionDialog"),
+-      description: document.getElementById("editSignatureDescription"),
+-      editSignatureView: document.getElementById("editSignatureView"),
+-      cancelButton: document.getElementById("editSignatureCancelButton"),
+-      updateButton: document.getElementById("editSignatureUpdateButton"),
+-    },
+-    annotationEditorParams: {
+-      editorCommentsSidebar: document.getElementById("editorCommentsSidebar"),
+-      editorCommentsSidebarCount: document.getElementById(
+-        "editorCommentsSidebarCount"
+-      ),
+-      editorCommentsSidebarTitle: document.getElementById(
+-        "editorCommentsSidebarTitle"
+-      ),
+-      editorCommentsSidebarCloseButton: document.getElementById(
+-        "editorCommentsSidebarCloseButton"
+-      ),
+-      editorCommentsSidebarList: document.getElementById(
+-        "editorCommentsSidebarList"
+-      ),
+-      editorCommentsSidebarResizer: document.getElementById(
+-        "editorCommentsSidebarResizer"
+-      ),
+-      editorFreeTextFontSize: document.getElementById("editorFreeTextFontSize"),
+-      editorFreeTextColor: document.getElementById("editorFreeTextColor"),
+-      editorInkColor: document.getElementById("editorInkColor"),
+-      editorInkThickness: document.getElementById("editorInkThickness"),
+-      editorInkOpacity: document.getElementById("editorInkOpacity"),
+-      editorStampAddImage: document.getElementById("editorStampAddImage"),
+-      editorSignatureAddSignature: document.getElementById(
+-        "editorSignatureAddSignature"
+-      ),
+-      editorFreeHighlightThickness: document.getElementById(
+-        "editorFreeHighlightThickness"
+-      ),
+-      editorHighlightShowAll: document.getElementById("editorHighlightShowAll"),
+-    },
+     printContainer: document.getElementById("printContainer"),
+-    editorUndoBar: {
+-      container: document.getElementById("editorUndoBar"),
+-      message: document.getElementById("editorUndoBarMessage"),
+-      undoButton: document.getElementById("editorUndoBarUndoButton"),
+-      closeButton: document.getElementById("editorUndoBarCloseButton"),
+-    },
+-    editCommentDialog: {
+-      dialog: document.getElementById("commentManagerDialog"),
+-      toolbar: document.getElementById("commentManagerToolbar"),
+-      title: document.getElementById("commentManagerTitle"),
+-      textInput: document.getElementById("commentManagerTextInput"),
+-      cancelButton: document.getElementById("commentManagerCancelButton"),
+-      saveButton: document.getElementById("commentManagerSaveButton"),
+-    },
+   };
+ }
+ 
+diff --git a/web/views_manager.js b/web/views_manager.js
+index c9a19b5e5..dfef6bc18 100644
+--- a/web/views_manager.js
++++ b/web/views_manager.js
+@@ -267,16 +267,6 @@ class ViewsManager extends Sidebar {
+       view === SidebarView.OUTLINE,
+       this.outlinesView
+     );
+-    toggleSelectedBtn(
+-      this.attachmentsButton,
+-      view === SidebarView.ATTACHMENTS,
+-      this.attachmentsView
+-    );
+-    toggleSelectedBtn(
+-      this.layersButton,
+-      view === SidebarView.LAYERS,
+-      this.layersView
+-    );
+ 
+     if (forceOpen && !this.isOpen) {
+       this.open();
+@@ -390,6 +380,7 @@ class ViewsManager extends Sidebar {
+   #addEventListeners() {
+     const { eventBus, outerContainer } = this;
+ 
++    this.sidebarContainer &&
+     this.sidebarContainer.addEventListener("transitionend", evt => {
+       if (evt.target === this.sidebarContainer) {
+         outerContainer.classList.remove("viewsManagerMoving");
+@@ -399,29 +390,36 @@ class ViewsManager extends Sidebar {
+     });
+ 
+     // Buttons for switching views.
++    this.thumbnailButton &&
+     this.thumbnailButton.addEventListener("click", () => {
+       this.switchView(SidebarView.THUMBS);
+     });
+ 
++    this.outlineButton &&
+     this.outlineButton.addEventListener("click", () => {
+       this.switchView(SidebarView.OUTLINE);
+     });
++    this.outlineButton &&
+     this.outlineButton.addEventListener("dblclick", () => {
+       eventBus.dispatch("toggleoutlinetree", { source: this });
+     });
+ 
++    this.attachmentsButton &&
+     this.attachmentsButton.addEventListener("click", () => {
+       this.switchView(SidebarView.ATTACHMENTS);
+     });
+ 
++    this.layersButton &&
+     this.layersButton.addEventListener("click", () => {
+       this.switchView(SidebarView.LAYERS);
+     });
++    this.layersButton &&
+     this.layersButton.addEventListener("dblclick", () => {
+       eventBus.dispatch("resetlayers", { source: this });
+     });
+ 
+     // Buttons for view-specific options.
++    this.viewsManagerCurrentOutlineButton &&
+     this.viewsManagerCurrentOutlineButton.addEventListener("click", () => {
+       eventBus.dispatch("currentoutlineitem", { source: this });
+     });

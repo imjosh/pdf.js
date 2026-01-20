@@ -604,7 +604,6 @@ const PDFViewerApplication = {
 
     const container = appConfig.mainContainer,
       viewer = appConfig.viewerContainer;
-    const annotationEditorMode = AppOptions.get("annotationEditorMode");
     const hasForcedColors =
       AppOptions.get("forcePageColors") ||
       window.matchMedia("(forced-colors: active)").matches;
@@ -614,81 +613,6 @@ const PDFViewerApplication = {
           foreground: AppOptions.get("pageColorsForeground"),
         }
       : null;
-
-    let altTextManager;
-    if (AppOptions.get("enableUpdatedAddImage")) {
-      altTextManager = appConfig.newAltTextDialog
-        ? new NewAltTextManager(
-            appConfig.newAltTextDialog,
-            overlayManager,
-            eventBus
-          )
-        : null;
-    } else {
-      altTextManager = appConfig.altTextDialog
-        ? new AltTextManager(
-            appConfig.altTextDialog,
-            container,
-            overlayManager,
-            eventBus
-          )
-        : null;
-    }
-
-    if (appConfig.editorUndoBar) {
-      this.editorUndoBar = new EditorUndoBar(appConfig.editorUndoBar, eventBus);
-    }
-
-    const signatureManager =
-      AppOptions.get("enableSignatureEditor") && appConfig.addSignatureDialog
-        ? new SignatureManager(
-            appConfig.addSignatureDialog,
-            appConfig.editSignatureDialog,
-            appConfig.annotationEditorParams?.editorSignatureAddSignature ||
-              null,
-            overlayManager,
-            l10n,
-            externalServices.createSignatureStorage(eventBus, abortSignal),
-            eventBus
-          )
-        : null;
-
-    // const ltr = appConfig.viewerContainer
-    //   ? getComputedStyle(appConfig.viewerContainer).direction === "ltr"
-    //   : true;
-    // const commentManager =
-    //   AppOptions.get("enableComment") && appConfig.editCommentDialog
-    //     ? new CommentManager(
-    //         appConfig.editCommentDialog,
-    //         {
-    //           learnMoreUrl: AppOptions.get("commentLearnMoreUrl"),
-    //           sidebar:
-    //             appConfig.annotationEditorParams?.editorCommentsSidebar || null,
-    //           sidebarResizer:
-    //             appConfig.annotationEditorParams
-    //               ?.editorCommentsSidebarResizer || null,
-    //           commentsList:
-    //             appConfig.annotationEditorParams?.editorCommentsSidebarList ||
-    //             null,
-    //           commentCount:
-    //             appConfig.annotationEditorParams?.editorCommentsSidebarCount ||
-    //             null,
-    //           sidebarTitle:
-    //             appConfig.annotationEditorParams?.editorCommentsSidebarTitle ||
-    //             null,
-    //           closeButton:
-    //             appConfig.annotationEditorParams
-    //               ?.editorCommentsSidebarCloseButton || null,
-    //           commentToolbarButton:
-    //             appConfig.toolbar?.editorCommentButton || null,
-    //         },
-    //         eventBus,
-    //         linkService,
-    //         overlayManager,
-    //         ltr,
-    //         hasForcedColors
-    //       )
-    //     : null;
 
     const enableHWA = AppOptions.get("enableHWA"),
       maxCanvasPixels = AppOptions.get("maxCanvasPixels"),
@@ -711,7 +635,7 @@ const PDFViewerApplication = {
       //   AppOptions.get("enableScripting") && pdfScriptingManager,
       // l10n,
       textLayerMode: AppOptions.get("textLayerMode"),
-      // annotationMode: AppOptions.get("annotationMode"),
+      annotationMode: AppOptions.get("annotationMode"),
       // annotationEditorMode,
       // annotationEditorHighlightColors: AppOptions.get("highlightEditorColors"),
       // enableHighlightFloatingButton: AppOptions.get(

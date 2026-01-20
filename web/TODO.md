@@ -4,6 +4,8 @@ Todo:
 
 - Testing this in C:\Users\Josh\Documents\GitHub\work\test-pdfjs-pagebookmark-viewer\custom_viewer\
 
+- think ctrl-f is being trapped
+
 -I think removing annotations stuff broke the toc links. it also broke the form fields in md letters but not sure if that's important.
 
 -There is a lot more that can be removed
@@ -21,8 +23,8 @@ Todo:
 - css & html could be minified
 - not sure if fonts folder is required
 - wasm license files could be deleted
-- iccs folder not needed?
-- cmaps folder not needed?
+- iccs folder not needed? not needed
+- cmaps folder not needed? only if PDFs are using special characters and asian fonts
 - images could be pruned.  Can embed svgs in html or otherwise bundle?
   - https://chatgpt.com/c/696abeb0-e6ec-8329-9b3d-b1ca126d449b
-
+- probably should keep fonts folder
